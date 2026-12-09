@@ -2248,8 +2248,13 @@ export class MockStorageService {
         // HT, SOO, EC have branch-wide academic / operational visibility
         // Keep all students in branch
       } else if (isTeacher) {
-        // Teacher Scoping: Only see students belonging to classes they teach
+        // Teacher Scoping: See students in classes they teach OR students directly assigned to them
         filtered = filtered.filter((s) => {
+          const parsedTeacher = extractTeacherFromNotes(s.notes);
+          const isDesignatedTeacher =
+            s.assigned_teacher_id === callerId ||
+            (callerName && (s.assigned_teacher_name || parsedTeacher.teacherName)?.toLowerCase() === callerName);
+          if (isDesignatedTeacher) return true;
           const cls = classes.find((c) => c.id === s.current_class_id);
           if (!cls) return false;
           const isMainTeacher = cls.main_teacher_id === callerId ||
@@ -2279,13 +2284,25 @@ export class MockStorageService {
         const br = branches.find((b) => b.id === s.branch_id);
         const hrt = profiles.find((p) => p.id === s.assigned_hrt_id);
         const defHrt = cls?.default_hrt_id ? profiles.find((p) => p.id === cls.default_hrt_id) : null;
+        const parsedTeacher = extractTeacherFromNotes(s.notes);
+        const assignedTeacherName = s.assigned_teacher_name || parsedTeacher.teacherName;
+        const assignedTeacherId = s.assigned_teacher_id || parsedTeacher.teacherId;
+        const classDefaultTeacherName = cls?.main_teacher_name ||
+          (cls?.main_teacher_id ? profiles.find((p) => p.id === cls.main_teacher_id)?.full_name : undefined);
         return {
           ...s,
           branch: br,
           current_class: cls,
           current_class_name: cls?.name,
           assigned_hrt: hrt,
+          assigned_teacher_id: assignedTeacherId,
+          assigned_teacher_name: assignedTeacherName,
           effective_hrt_name: hrt ? `${hrt.full_name} (Dedicated HRT)` : defHrt ? `${defHrt.full_name} (Class Default)` : 'Unassigned',
+          effective_teacher_name: assignedTeacherName
+            ? `${assignedTeacherName} (Designated Teacher)`
+            : classDefaultTeacherName
+              ? `${classDefaultTeacherName} (Class Default)`
+              : 'Unassigned',
         };
       })
       .sort((a, b) => {
@@ -2916,6 +2933,130 @@ export class MockStorageService {
     });
 
     this.notifyChange(STORAGE_KEYS.STUDENTS);
+  }
+
+  static assignStudentTeacher(
+    studentId: string,
+    teacherName: string | null,
+    teacherId?: string | null,
+    reason?: string
+  ): void {
+    this.ensureDevOnly();
+    const actor = this.getCurrentActor();
+    const students = this.getStudents();
+    const studentIdx = students.findIndex((s) => s.id === studentId);
+    if (studentIdx === -1) throw new Error('Student not found.');
+
+    const prevTeacherName = students[studentIdx].assigned_teacher_name || 'Class Default';
+    const nextName = teacherName?.trim() || undefined;
+    const nextId = nextName && teacherId?.trim() ? teacherId.trim() : undefined;
+
+    students[studentIdx].assigned_teacher_name = nextName;
+    students[studentIdx].assigned_teacher_id = nextId;
+    students[studentIdx].notes = applyTeacherToNotes(students[studentIdx].notes, nextName, nextId) || undefined;
+    students[studentIdx].updated_at = new Date().toISOString();
+    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+
+    const branches = this.getBranches();
+    const branch = branches.find((b) => b.id === students[studentIdx].branch_id);
+
+    this.appendAuditLog({
+      actor_id: actor.id,
+      actor_email: actor.email,
+      action: 'ASSIGN_TEACHER',
+      branch_id: students[studentIdx].branch_id,
+      branch_name: branch?.name || actor.branch_name,
+      details: {
+        actor_name: actor.name,
+        student_id: studentId,
+        student_name: students[studentIdx].full_name,
+        new_teacher_name: nextName || 'Class Default',
+        previous_teacher_name: prevTeacherName,
+        reason: reason || 'Reassigning designated teacher',
+      },
+    });
+
+    this.notifyChange(STORAGE_KEYS.STUDENTS);
+  }
+
+  static bulkAssignStaff(params: {
+    studentIds: string[];
+    updateHrt: boolean;
+    hrtId?: string | null;
+    updateTeacher: boolean;
+    teacherName?: string | null;
+    teacherId?: string | null;
+    reason?: string;
+  }): { updatedCount: number } {
+    this.ensureDevOnly();
+    const { studentIds, updateHrt, hrtId, updateTeacher, teacherName, teacherId, reason } = params;
+    if (!studentIds.length || (!updateHrt && !updateTeacher)) return { updatedCount: 0 };
+
+    const actor = this.getCurrentActor();
+    const students = this.getStudents();
+    const idSet = new Set(studentIds);
+    const profiles = this.getProfiles();
+    const newHrt = hrtId ? profiles.find((p) => p.id === hrtId) : undefined;
+    const nowIso = new Date().toISOString();
+    const cleanTeacherName = teacherName?.trim() || undefined;
+    const cleanTeacherId = cleanTeacherName && teacherId?.trim() ? teacherId.trim() : undefined;
+
+    let updatedCount = 0;
+    const updatedBranchIds = new Set<string>();
+
+    for (let i = 0; i < students.length; i++) {
+      if (!idSet.has(students[i].id)) continue;
+      updatedCount++;
+      updatedBranchIds.add(students[i].branch_id);
+      if (updateHrt) {
+        students[i].assigned_hrt_id = hrtId || undefined;
+      }
+      if (updateTeacher) {
+        students[i].assigned_teacher_name = cleanTeacherName;
+        students[i].assigned_teacher_id = cleanTeacherId;
+        students[i].notes = applyTeacherToNotes(students[i].notes, cleanTeacherName, cleanTeacherId) || undefined;
+      }
+      students[i].updated_at = nowIso;
+    }
+
+    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+
+    if (updateHrt) {
+      const rawRen = localStorage.getItem(STORAGE_KEYS.RENEWAL);
+      if (rawRen) {
+        const renList = JSON.parse(rawRen) as RenewalRecord[];
+        let renChanged = false;
+        for (const r of renList) {
+          if (idSet.has(r.student_id)) {
+            r.assigned_hrt_id = hrtId || undefined;
+            r.updated_at = nowIso;
+            renChanged = true;
+          }
+        }
+        if (renChanged) localStorage.setItem(STORAGE_KEYS.RENEWAL, JSON.stringify(renList));
+      }
+    }
+
+    const branchId = Array.from(updatedBranchIds)[0];
+    const branch = this.getBranches().find((b) => b.id === branchId);
+
+    this.appendAuditLog({
+      actor_id: actor.id,
+      actor_email: actor.email,
+      action: 'BULK_ASSIGN_STAFF',
+      branch_id: branchId,
+      branch_name: branch?.name || actor.branch_name,
+      details: {
+        actor_name: actor.name,
+        updated_count: updatedCount,
+        assigned_hrt: updateHrt ? (newHrt?.full_name || 'Class Default') : 'Unchanged',
+        assigned_teacher: updateTeacher ? (cleanTeacherName || 'Class Default') : 'Unchanged',
+        reason: reason || 'Bulk HRT & Teacher assignment',
+      },
+    });
+
+    this.notifyChange(STORAGE_KEYS.STUDENTS);
+    return { updatedCount };
   }
 
   static getCareTasks(callerId?: string, branchId?: string, isSysAdmin = false, isCm = false): StudentTask[] {
@@ -3574,6 +3715,83 @@ function sanitizeUUID(id?: string | null): string | null {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed) ? trimmed : null;
 }
 
+// Parse [Teacher: ...] and [TeacherId: ...] metadata tags stored in student notes
+function extractTeacherFromNotes(notes?: string | null): { teacherId?: string; teacherName?: string } {
+  if (!notes) return {};
+  const teacherMatch = notes.match(/\[Teacher:\s*([^\]]+)\]/i);
+  const teacherIdMatch = notes.match(/\[TeacherId:\s*([^\]]+)\]/i);
+  return {
+    teacherName: teacherMatch ? teacherMatch[1].trim() : undefined,
+    teacherId: teacherIdMatch ? teacherIdMatch[1].trim() : undefined,
+  };
+}
+
+// Update or clear [Teacher: ...] and [TeacherId: ...] tags while preserving user notes, [Nickname:...], and [Cohort:...]
+function applyTeacherToNotes(
+  notes: string | null | undefined,
+  teacherName?: string | null,
+  teacherId?: string | null
+): string | null {
+  const cleaned = (notes || '')
+    .replace(/\[Teacher:\s*[^\]]+\]/gi, '')
+    .replace(/\[TeacherId:\s*[^\]]+\]/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const tags: string[] = [];
+  if (teacherName && teacherName.trim()) {
+    tags.push(`[Teacher: ${teacherName.trim()}]`);
+    if (teacherId && teacherId.trim()) {
+      tags.push(`[TeacherId: ${teacherId.trim()}]`);
+    }
+  }
+  const combined = [...tags, cleaned].filter(Boolean).join(' ').trim();
+  return combined || null;
+}
+
+function enrichClassWithProfileNames(cls: any, profileNameMap?: Map<string, string>) {
+  if (!cls) return undefined;
+  return {
+    ...cls,
+    default_hrt_name:
+      cls.default_hrt_name || (cls.default_hrt_id ? profileNameMap?.get(cls.default_hrt_id) : undefined),
+    main_teacher_name:
+      cls.main_teacher_name || (cls.main_teacher_id ? profileNameMap?.get(cls.main_teacher_id) : undefined),
+    ta_name: cls.ta_name || (cls.ta_id ? profileNameMap?.get(cls.ta_id) : undefined),
+  };
+}
+
+function normalizeSupabaseStudentRow(s: any, profileNameMap?: Map<string, string>, fallbackNickname?: string): Student {
+  const nickMatch = (s.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
+  const nickname = s.nickname || (nickMatch ? nickMatch[1].trim() : fallbackNickname);
+  const { teacherId: parsedTeacherId, teacherName: parsedTeacherName } = extractTeacherFromNotes(s.notes);
+  const assignedTeacherName = s.assigned_teacher_name || parsedTeacherName;
+  const assignedTeacherId = s.assigned_teacher_id || parsedTeacherId;
+  const tuitionExpiry = s.tuition_expiry_date === '1970-01-01' ? '' : (s.tuition_expiry_date || '');
+  const enrichedClass = enrichClassWithProfileNames(s.current_class, profileNameMap);
+  const classDefaultHrtName = enrichedClass?.default_hrt_name;
+  const classDefaultTeacherName = enrichedClass?.main_teacher_name;
+
+  return {
+    ...s,
+    current_class: enrichedClass,
+    nickname,
+    tuition_expiry_date: tuitionExpiry,
+    assigned_teacher_id: assignedTeacherId,
+    assigned_teacher_name: assignedTeacherName,
+    effective_hrt_name: s.assigned_hrt
+      ? `${s.assigned_hrt.full_name} (Dedicated HRT)`
+      : classDefaultHrtName
+        ? `${classDefaultHrtName} (Class Default)`
+        : 'Unassigned',
+    effective_teacher_name: assignedTeacherName
+      ? `${assignedTeacherName} (Designated Teacher)`
+      : classDefaultTeacherName
+        ? `${classDefaultTeacherName} (Class Default)`
+        : 'Unassigned',
+  };
+}
+
 // Unified StudentService Layer (Supports Live Supabase & Dev Mock)
 // ==============================================================================
 
@@ -3599,40 +3817,44 @@ export const StudentService = {
         query = query.eq('branch_id', branchId);
       }
 
-      const { data, error } = await query;
+      const [{ data, error }, { data: profileRows }] = await Promise.all([
+        query,
+        realSupabase.from('profiles').select('id, full_name'),
+      ]);
+
+      const profileNameMap = new Map<string, string>();
+      (profileRows || []).forEach((p: any) => {
+        if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+      });
+
       if (!error && data) {
         // Teacher scoping in live Supabase mode:
-        // If caller is a classroom teacher, only return students in their assigned classes
+        // If caller is a classroom teacher, return students in their assigned classes OR directly assigned to them
         let scopedData = data;
         if (callerId && !isSysAdmin && !isCm) {
           const staffMembers = await this.getStaffList(branchId);
           const teacher = staffMembers.find((s) => s.user_id === callerId || s.id === callerId);
           if (teacher && (teacher.role === 'Main Teacher' || teacher.role === 'Supplementary Teacher' || teacher.role === 'TA')) {
             const assigned = teacher.assigned_classes || [];
+            const callerName = teacher.full_name?.toLowerCase();
             scopedData = data.filter((s: any) => {
               const className = s.current_class?.name;
               const matchesCohort = (s.notes || '').match(/\[Cohort:\s*([^\]]+)\]/i);
               const cohortName = matchesCohort ? matchesCohort[1].trim() : undefined;
-              return (className && assigned.includes(className)) || (cohortName && assigned.includes(cohortName));
+              const parsedTeacher = extractTeacherFromNotes(s.notes);
+              const isDesignatedTeacher =
+                parsedTeacher.teacherId === callerId ||
+                (callerName && parsedTeacher.teacherName?.toLowerCase() === callerName);
+              return (
+                isDesignatedTeacher ||
+                (className && assigned.includes(className)) ||
+                (cohortName && assigned.includes(cohortName))
+              );
             });
           }
         }
 
-        return scopedData.map((s: any) => {
-          const nickMatch = (s.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
-          const nickname = s.nickname || (nickMatch ? nickMatch[1].trim() : undefined);
-          const tuitionExpiry = s.tuition_expiry_date === '1970-01-01' ? '' : (s.tuition_expiry_date || '');
-          return {
-            ...s,
-            nickname,
-            tuition_expiry_date: tuitionExpiry,
-            effective_hrt_name: s.assigned_hrt
-              ? `${s.assigned_hrt.full_name} (Dedicated HRT)`
-              : s.current_class?.default_hrt_name
-                ? `${s.current_class.default_hrt_name} (Class Default)`
-                : 'Unassigned',
-          };
-        });
+        return scopedData.map((s: any) => normalizeSupabaseStudentRow(s, profileNameMap));
       }
     }
     return MockStorageService.getStudentsForCaller(callerId, branchId, isSysAdmin, isCm);
@@ -3643,6 +3865,10 @@ export const StudentService = {
       let enrichedNotes = payload.notes || '';
       if (payload.nickname && !enrichedNotes.includes('[Nickname:')) {
         enrichedNotes = `[Nickname: ${payload.nickname}] ${enrichedNotes}`.trim();
+      }
+      if (payload.assigned_teacher_name || payload.assigned_teacher_id) {
+        enrichedNotes =
+          applyTeacherToNotes(enrichedNotes, payload.assigned_teacher_name, payload.assigned_teacher_id) || '';
       }
 
       const cleanClassId = sanitizeUUID(payload.current_class_id);
@@ -3665,7 +3891,7 @@ export const StudentService = {
           assigned_hrt_id: cleanHrtId,
           notes: enrichedNotes || null,
         })
-        .select('*, branch:branches(*), current_class:classes(*)')
+        .select('*, branch:branches(*), current_class:classes(*), assigned_hrt:profiles!students_assigned_hrt_id_fkey(*)')
         .single();
       if (error) throw error;
 
@@ -3681,12 +3907,7 @@ export const StudentService = {
           // non-blocking
         }
       }
-      const nickMatch = (data.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
-      return {
-        ...data,
-        nickname: data.nickname || (nickMatch ? nickMatch[1].trim() : payload.nickname),
-        tuition_expiry_date: data.tuition_expiry_date === '1970-01-01' ? '' : data.tuition_expiry_date,
-      };
+      return normalizeSupabaseStudentRow(data, undefined, payload.nickname);
     }
     return MockStorageService.addStudent(payload);
   },
@@ -3697,6 +3918,10 @@ export const StudentService = {
         let enrichedNotes = p.notes || '';
         if (p.nickname && !enrichedNotes.includes('[Nickname:')) {
           enrichedNotes = `[Nickname: ${p.nickname}] ${enrichedNotes}`.trim();
+        }
+        if (p.assigned_teacher_name || p.assigned_teacher_id) {
+          enrichedNotes =
+            applyTeacherToNotes(enrichedNotes, p.assigned_teacher_name, p.assigned_teacher_id) || '';
         }
         return {
           branch_id: p.branch_id,
@@ -3718,7 +3943,7 @@ export const StudentService = {
       const { data, error } = await realSupabase
         .from('students')
         .upsert(toInsert, { onConflict: 'branch_id,student_code' })
-        .select('*, branch:branches(*), current_class:classes(*)');
+        .select('*, branch:branches(*), current_class:classes(*), assigned_hrt:profiles!students_assigned_hrt_id_fkey(*)');
       if (error) throw error;
 
       const enrollmentsToInsert = (data || [])
@@ -3736,14 +3961,7 @@ export const StudentService = {
           // non-blocking
         }
       }
-      return (data || []).map((s: any) => {
-        const nickMatch = (s.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
-        return {
-          ...s,
-          nickname: s.nickname || (nickMatch ? nickMatch[1].trim() : undefined),
-          tuition_expiry_date: s.tuition_expiry_date === '1970-01-01' ? '' : s.tuition_expiry_date,
-        };
-      });
+      return (data || []).map((s: any) => normalizeSupabaseStudentRow(s));
     }
     return MockStorageService.addStudentsBulk(payloads);
   },
@@ -3816,8 +4034,17 @@ export const StudentService = {
     if (realSupabase) {
       let query = realSupabase.from('classes').select('*').eq('status', 'active');
       if (branchId) query = query.eq('branch_id', branchId);
-      const { data, error } = await query;
-      if (!error && data) return data;
+      const [{ data, error }, { data: profileRows }] = await Promise.all([
+        query,
+        realSupabase.from('profiles').select('id, full_name'),
+      ]);
+      if (!error && data) {
+        const profileNameMap = new Map<string, string>();
+        (profileRows || []).forEach((p: any) => {
+          if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+        });
+        return data.map((cls: any) => enrichClassWithProfileNames(cls, profileNameMap));
+      }
     }
     const all = MockStorageService.getClasses();
     if (branchId) return all.filter((c) => c.branch_id === branchId);
@@ -3974,15 +4201,112 @@ export const StudentService = {
 
   async assignHrt(studentId: string, hrtId: string | null, reason?: string): Promise<void> {
     if (realSupabase) {
+      const cleanHrtId = sanitizeUUID(hrtId);
       const { error } = await realSupabase.rpc('assign_student_hrt', {
         p_student_id: studentId,
-        p_hrt_id: hrtId,
+        p_hrt_id: cleanHrtId,
         p_reason: reason || null,
       });
-      if (error) throw error;
+      if (error) {
+        // Fallback to direct branch-RLS update for HT / SOO / EC / HRT roles
+        const { error: directErr } = await realSupabase
+          .from('students')
+          .update({
+            assigned_hrt_id: cleanHrtId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', studentId);
+        if (directErr) throw directErr;
+      }
       return;
     }
     MockStorageService.assignStudentHrt(studentId, hrtId, reason);
+  },
+
+  async assignTeacher(
+    studentId: string,
+    teacherName: string | null,
+    teacherId?: string | null,
+    reason?: string
+  ): Promise<void> {
+    if (realSupabase) {
+      const { data: existing, error: fetchErr } = await realSupabase
+        .from('students')
+        .select('id, notes')
+        .eq('id', studentId)
+        .single();
+      if (fetchErr) throw fetchErr;
+
+      const updatedNotes = applyTeacherToNotes(existing?.notes, teacherName, teacherId);
+      const { error: upErr } = await realSupabase
+        .from('students')
+        .update({
+          notes: updatedNotes,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', studentId);
+      if (upErr) throw upErr;
+      return;
+    }
+    MockStorageService.assignStudentTeacher(studentId, teacherName, teacherId, reason);
+  },
+
+  async bulkAssignStaff(params: {
+    studentIds: string[];
+    updateHrt: boolean;
+    hrtId?: string | null;
+    updateTeacher: boolean;
+    teacherName?: string | null;
+    teacherId?: string | null;
+    reason?: string;
+  }): Promise<{ updatedCount: number }> {
+    const { studentIds, updateHrt, hrtId, updateTeacher, teacherName, teacherId } = params;
+    if (!studentIds || studentIds.length === 0) return { updatedCount: 0 };
+    if (!updateHrt && !updateTeacher) return { updatedCount: 0 };
+
+    if (realSupabase) {
+      const nowIso = new Date().toISOString();
+      const cleanHrtId = sanitizeUUID(hrtId);
+
+      // Fast single-query bulk update when only HRT is changing
+      if (updateHrt && !updateTeacher) {
+        const { error } = await realSupabase
+          .from('students')
+          .update({ assigned_hrt_id: cleanHrtId, updated_at: nowIso })
+          .in('id', studentIds);
+        if (error) throw error;
+        return { updatedCount: studentIds.length };
+      }
+
+      // Preserve existing [Nickname:...], [Cohort:...], and care notes when updating Teacher
+      const { data: rows, error: fetchErr } = await realSupabase
+        .from('students')
+        .select('id, notes')
+        .in('id', studentIds);
+      if (fetchErr) throw fetchErr;
+
+      const rowList = rows || [];
+      const CHUNK_SIZE = 15;
+      for (let i = 0; i < rowList.length; i += CHUNK_SIZE) {
+        const chunk = rowList.slice(i, i + CHUNK_SIZE);
+        const results = await Promise.all(
+          chunk.map((row: any) => {
+            const patch: Record<string, any> = { updated_at: nowIso };
+            if (updateHrt) patch.assigned_hrt_id = cleanHrtId;
+            if (updateTeacher) {
+              patch.notes = applyTeacherToNotes(row.notes, teacherName, teacherId);
+            }
+            return realSupabase!.from('students').update(patch).eq('id', row.id);
+          })
+        );
+        const firstErr = results.find((r) => r.error)?.error;
+        if (firstErr) throw firstErr;
+      }
+
+      return { updatedCount: rowList.length };
+    }
+
+    return MockStorageService.bulkAssignStaff(params);
   },
 
   async getTransfers(studentId: string): Promise<ClassTransfer[]> {
@@ -4066,14 +4390,44 @@ export const StudentService = {
         ...updates,
         updated_at: new Date().toISOString(),
       };
-      if ('nickname' in dbUpdates) {
-        delete dbUpdates.nickname;
-        if (updates.nickname) {
-          const currentNotes = updates.notes || '';
-          const cleaned = currentNotes.replace(/\[Nickname:\s*[^\]]+\]/gi, '').trim();
-          dbUpdates.notes = `[Nickname: ${updates.nickname}] ${cleaned}`.trim();
+      // Strip virtual / UI-only properties so PostgREST never sees unknown columns
+      delete dbUpdates.nickname;
+      delete dbUpdates.assigned_teacher_id;
+      delete dbUpdates.assigned_teacher_name;
+      delete dbUpdates.effective_teacher_name;
+      delete dbUpdates.effective_hrt_name;
+      delete dbUpdates.current_class;
+      delete dbUpdates.current_class_name;
+      delete dbUpdates.branch;
+      delete dbUpdates.assigned_hrt;
+
+      const touchesNotesOrTags =
+        'notes' in updates ||
+        'nickname' in updates ||
+        'assigned_teacher_name' in updates ||
+        'assigned_teacher_id' in updates;
+
+      if (touchesNotesOrTags) {
+        let workingNotes = updates.notes;
+        if (workingNotes === undefined) {
+          const { data: existingRow } = await realSupabase
+            .from('students')
+            .select('notes')
+            .eq('id', studentId)
+            .maybeSingle();
+          workingNotes = existingRow?.notes || '';
         }
+        if ('nickname' in updates) {
+          const cleanedNick = (workingNotes || '').replace(/\[Nickname:\s*[^\]]+\]/gi, '').trim();
+          workingNotes = updates.nickname ? `[Nickname: ${updates.nickname}] ${cleanedNick}`.trim() : cleanedNick;
+        }
+        if ('assigned_teacher_name' in updates || 'assigned_teacher_id' in updates) {
+          workingNotes =
+            applyTeacherToNotes(workingNotes, updates.assigned_teacher_name, updates.assigned_teacher_id) || '';
+        }
+        dbUpdates.notes = workingNotes || null;
       }
+
       if ('tuition_expiry_date' in dbUpdates) {
         dbUpdates.tuition_expiry_date = updates.tuition_expiry_date?.trim()
           ? updates.tuition_expiry_date.trim()
@@ -4090,15 +4444,10 @@ export const StudentService = {
         .from('students')
         .update(dbUpdates)
         .eq('id', studentId)
-        .select('*, branch:branches(*), current_class:classes(*)')
+        .select('*, branch:branches(*), current_class:classes(*), assigned_hrt:profiles!students_assigned_hrt_id_fkey(*)')
         .single();
       if (error) throw error;
-      const nickMatch = (data.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
-      return {
-        ...data,
-        nickname: data.nickname || (nickMatch ? nickMatch[1].trim() : updates.nickname),
-        tuition_expiry_date: data.tuition_expiry_date === '1970-01-01' ? '' : data.tuition_expiry_date,
-      };
+      return normalizeSupabaseStudentRow(data, undefined, updates.nickname);
     }
     return MockStorageService.updateStudent(studentId, updates);
   },

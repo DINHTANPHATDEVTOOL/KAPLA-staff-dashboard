@@ -439,10 +439,12 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                     {student.current_class?.level && ` (${student.current_class.level})`}
                   </span>
                   <span>•</span>
-                  <span>{'Main Teacher'}: {student.current_class?.main_teacher_name || 'Jamie William'}</span>
+                  <span>
+                    {'Teacher'}: {student.assigned_teacher_name || student.current_class?.main_teacher_name || 'Unassigned'}
+                  </span>
                   <span>•</span>
                   <span>
-                    HRT: {student.assigned_hrt?.full_name || student.effective_hrt_name || 'Minh'}
+                    HRT: {student.assigned_hrt?.full_name || student.effective_hrt_name || 'Unassigned'}
                   </span>
                 </div>
               </div>

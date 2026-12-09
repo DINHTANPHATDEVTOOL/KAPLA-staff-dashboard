@@ -10,6 +10,7 @@ import {
   Filter,
   ArrowRightLeft,
   UserCheck,
+  UserCog,
   Calendar,
   Phone,
   Mail,
@@ -30,6 +31,7 @@ import {
   MessageSquare,
   ChevronDown,
   Check,
+  CheckSquare,
   Star,
   BookOpen,
   Layers,
@@ -59,6 +61,7 @@ import {
   SkillCompetencyLevel,
   ProgressEvaluation,
   CareTaskType,
+  StaffDirectoryItem,
 } from '../../types';
 import {
   StudentService,
@@ -235,6 +238,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<ClassRoom[]>([]);
   const [hrtStaffs, setHrtStaffs] = useState<UserProfile[]>([]);
+  const [teacherStaffs, setTeacherStaffs] = useState<StaffDirectoryItem[]>([]);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(new Set());
   const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
   const [interventions, setInterventions] = useState<InterventionTicket[]>([]);
   const [feedbacks, setFeedbacks] = useState<ParentFeedback[]>([]);
@@ -309,6 +314,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState<Student | null>(null);
   const [selectedStudentForTransfer, setSelectedStudentForTransfer] = useState<Student | null>(null);
   const [selectedStudentForHrt, setSelectedStudentForHrt] = useState<Student | null>(null);
+  const [selectedStudentForTeacher, setSelectedStudentForTeacher] = useState<Student | null>(null);
   const [selectedStudentForHistory, setSelectedStudentForHistory] = useState<Student | null>(null);
   const [transferHistory, setTransferHistory] = useState<ClassTransfer[]>([]);
 
@@ -342,6 +348,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     tuition_expiry_date: '',
     current_class_id: '',
     assigned_hrt_id: '',
+    assigned_teacher_name: '',
     status: 'active' as StudentStatus,
     notes: '',
   });
@@ -379,6 +386,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     tuition_expiry_date: '',
     current_class_id: '',
     assigned_hrt_id: '',
+    assigned_teacher_name: '',
     notes: '',
   });
 
@@ -413,6 +421,15 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
   const [transferReason, setTransferReason] = useState<string>('');
   const [newHrtId, setNewHrtId] = useState<string>('');
   const [hrtReason, setHrtReason] = useState<string>('');
+  const [newTeacherName, setNewTeacherName] = useState<string>('');
+  const [teacherReason, setTeacherReason] = useState<string>('');
+  const [showBulkAssignModal, setShowBulkAssignModal] = useState<boolean>(false);
+  const [bulkHrtAction, setBulkHrtAction] = useState<'keep' | 'assign' | 'clear'>('keep');
+  const [bulkHrtId, setBulkHrtId] = useState<string>('');
+  const [bulkTeacherAction, setBulkTeacherAction] = useState<'keep' | 'assign' | 'clear'>('keep');
+  const [bulkTeacherName, setBulkTeacherName] = useState<string>('');
+  const [bulkAssignReason, setBulkAssignReason] = useState<string>('');
+  const [bulkAssignSubmitting, setBulkAssignSubmitting] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -421,12 +438,14 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [stuData, assessData, intervData, feedData, renewData] = await Promise.all([
+      const [stuData, assessData, intervData, feedData, renewData, classData, staffDirectory] = await Promise.all([
         StudentService.getStudents(branchId, profile?.id, isSysAdmin, isCM),
         AssessmentService.getAssessments(branchId),
         InterventionService.getInterventions(branchId),
         FeedbackService.getFeedbacks(branchId),
         RenewalService.getRecords(branchId),
+        StudentService.getClasses(branchId),
+        StudentService.getStaffList(branchId),
       ]);
 
       setStudents(stuData);
@@ -434,29 +453,43 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       setInterventions(intervData);
       setFeedbacks(feedData);
       setRenewals(renewData);
+      setClasses(classData);
 
-      // Load classes for branch
+      // Prune stale selected IDs if any students were removed
+      setSelectedStudentIds((prev) => {
+        if (prev.size === 0) return prev;
+        const validIds = new Set(stuData.map((s) => s.id));
+        const next = new Set(Array.from(prev).filter((id) => validIds.has(id)));
+        return next.size === prev.size ? prev : next;
+      });
+
+      const teachers = staffDirectory
+        .filter(
+          (s) =>
+            s.status === 'active' &&
+            (s.role === 'Main Teacher' ||
+              s.role === 'Head Teacher' ||
+              (s.role as string) === 'HT' ||
+              s.role === 'Supplementary Teacher' ||
+              s.role === 'TA')
+        )
+        .sort((a, b) => a.full_name.localeCompare(b.full_name));
+      setTeacherStaffs(teachers);
+
+      // Load HRTs in branch
       if (realSupabase) {
-        let cq = realSupabase.from('classes').select('*').eq('status', 'active');
-        if (branchId) cq = cq.eq('branch_id', branchId);
-        const { data: cData } = await cq;
-        if (cData) setClasses(cData);
-
-        // Load HRTs in branch
         const { data: mData } = await realSupabase
           .from('branch_memberships')
           .select('user_id, role, profile:profiles(*)')
           .eq('status', 'active');
         if (mData) {
-          const hrts = mData
+          const hrtMap = new Map<string, UserProfile>();
+          mData
             .filter((m: any) => m.role === 'HRT' && m.profile)
-            .map((m: any) => m.profile);
-          setHrtStaffs(hrts);
+            .forEach((m: any) => hrtMap.set(m.profile.id, m.profile));
+          setHrtStaffs(Array.from(hrtMap.values()));
         }
       } else {
-        const cls = MockStorageService.getClasses();
-        setClasses(branchId ? cls.filter((c) => c.branch_id === branchId) : cls);
-
         const profs = MockStorageService.getProfiles();
         const mems = MockStorageService.getMemberships();
         const hrts = mems
@@ -543,11 +576,17 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     hrtStaffs.forEach((h) => {
       map.set(h.full_name, `${h.full_name} (HRT)`);
     });
+    teacherStaffs.forEach((tch) => {
+      if (!map.has(tch.full_name)) {
+        map.set(tch.full_name, `${tch.full_name} (${tch.role})`);
+      }
+    });
     students.forEach((s) => {
-      if (s.effective_hrt_name) map.set(s.effective_hrt_name, `${s.effective_hrt_name} (HRT)`);
+      if (s.assigned_hrt?.full_name) map.set(s.assigned_hrt.full_name, `${s.assigned_hrt.full_name} (HRT)`);
+      if (s.assigned_teacher_name) map.set(s.assigned_teacher_name, `${s.assigned_teacher_name} (Teacher)`);
     });
     return Array.from(map.entries()).map(([name, label]) => ({ name, label }));
-  }, [classes, hrtStaffs, students]);
+  }, [classes, hrtStaffs, teacherStaffs, students]);
 
   // Sets of student IDs with specific conditions
   const academicRiskStudentIds = useMemo(() => {
@@ -691,9 +730,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       const studentLevel = s.current_class?.level || '';
       const matchLevel = levelFilter === 'all' || studentLevel === levelFilter;
 
-      // 4. Teacher filter
+      // 4. Teacher & HRT filter
       const hrtName = s.assigned_hrt?.full_name || s.effective_hrt_name || s.current_class?.default_hrt_name || '';
-      const teacherName = s.current_class?.main_teacher_name || '';
+      const teacherName = s.assigned_teacher_name || s.effective_teacher_name || s.current_class?.main_teacher_name || '';
       const matchTeacher =
         teacherFilter === 'all' ||
         hrtName.toLowerCase().includes(teacherFilter.toLowerCase()) ||
@@ -823,6 +862,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       tuition_expiry_date: '',
       current_class_id: defaultClassId,
       assigned_hrt_id: '',
+      assigned_teacher_name: '',
       notes: '',
     });
     setBulkRawText('');
@@ -860,6 +900,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
     try {
       const studentCode = newStudent.student_code.trim() || getNextStudentCodes('PH', students, 1)[0];
+      const matchedTeacher = newStudent.assigned_teacher_name
+        ? teacherStaffs.find((t) => t.full_name === newStudent.assigned_teacher_name)
+        : undefined;
       await StudentService.createStudent({
         branch_id: currentBranch.id,
         student_code: studentCode,
@@ -874,6 +917,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         status: 'active',
         current_class_id: newStudent.current_class_id || undefined,
         assigned_hrt_id: newStudent.assigned_hrt_id || undefined,
+        assigned_teacher_id: matchedTeacher?.id,
+        assigned_teacher_name: newStudent.assigned_teacher_name.trim() || undefined,
         notes: newStudent.notes.trim() || undefined,
       });
 
@@ -1107,6 +1152,157 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     }
   };
 
+  const handleAssignTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudentForTeacher) return;
+    setSubmitting(true);
+    setActionMessage(null);
+
+    try {
+      const targetName = newTeacherName.trim() ? newTeacherName.trim() : null;
+      const matchedTeacher = targetName
+        ? teacherStaffs.find((t) => t.full_name === targetName)
+        : undefined;
+      await StudentService.assignTeacher(
+        selectedStudentForTeacher.id,
+        targetName,
+        matchedTeacher?.id || null,
+        teacherReason
+      );
+      setActionMessage({
+        type: 'success',
+        text: targetName
+          ? `Designated Teacher "${targetName}" assigned successfully!`
+          : 'Designated Teacher cleared, reverted to class default Teacher.',
+      });
+      setSelectedStudentForTeacher(null);
+      setNewTeacherName('');
+      setTeacherReason('');
+      await loadData();
+    } catch (err: any) {
+      setActionMessage({ type: 'error', text: err.message || 'Failed to assign Teacher' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const visibleSelectedCount = useMemo(
+    () => filteredStudents.filter((s) => selectedStudentIds.has(s.id)).length,
+    [filteredStudents, selectedStudentIds]
+  );
+
+  const allVisibleSelected = filteredStudents.length > 0 && visibleSelectedCount === filteredStudents.length;
+
+  const toggleSelectStudent = (studentId: string) => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(studentId)) {
+        next.delete(studentId);
+      } else {
+        next.add(studentId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        filteredStudents.forEach((s) => next.delete(s.id));
+      } else {
+        filteredStudents.forEach((s) => next.add(s.id));
+      }
+      return next;
+    });
+  };
+
+  const selectedStudentsList = useMemo(
+    () => students.filter((s) => selectedStudentIds.has(s.id)),
+    [students, selectedStudentIds]
+  );
+
+  const handleOpenBulkAssign = () => {
+    if (selectedStudentIds.size === 0 && filteredStudents.length > 0) {
+      setSelectedStudentIds(new Set(filteredStudents.map((s) => s.id)));
+    }
+    setBulkHrtAction('keep');
+    setBulkHrtId('');
+    setBulkTeacherAction('keep');
+    setBulkTeacherName('');
+    setBulkAssignReason('');
+    setShowBulkAssignModal(true);
+  };
+
+  const handleBulkAssignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetIds = Array.from(selectedStudentIds);
+    if (targetIds.length === 0) return;
+
+    const updateHrt = bulkHrtAction !== 'keep';
+    const updateTeacher = bulkTeacherAction !== 'keep';
+
+    if (!updateHrt && !updateTeacher) {
+      setActionMessage({ type: 'error', text: 'Select at least an HRT or Teacher update to apply.' });
+      return;
+    }
+    if (bulkHrtAction === 'assign' && !bulkHrtId) {
+      setActionMessage({ type: 'error', text: 'Please select an HRT to assign.' });
+      return;
+    }
+    if (bulkTeacherAction === 'assign' && !bulkTeacherName.trim()) {
+      setActionMessage({ type: 'error', text: 'Please select a Teacher to assign.' });
+      return;
+    }
+
+    setBulkAssignSubmitting(true);
+    setActionMessage(null);
+    try {
+      const matchedTeacher =
+        bulkTeacherAction === 'assign'
+          ? teacherStaffs.find((t) => t.full_name === bulkTeacherName.trim())
+          : undefined;
+
+      const { updatedCount } = await StudentService.bulkAssignStaff({
+        studentIds: targetIds,
+        updateHrt,
+        hrtId: bulkHrtAction === 'assign' ? bulkHrtId : null,
+        updateTeacher,
+        teacherName: bulkTeacherAction === 'assign' ? bulkTeacherName.trim() : null,
+        teacherId: matchedTeacher?.id || null,
+        reason: bulkAssignReason.trim() || undefined,
+      });
+
+      const summaryParts: string[] = [];
+      if (bulkHrtAction === 'assign') {
+        const hrtName = hrtStaffs.find((h) => h.id === bulkHrtId)?.full_name || 'HRT';
+        summaryParts.push(`HRT: ${hrtName}`);
+      } else if (bulkHrtAction === 'clear') {
+        summaryParts.push('HRT: Class Default');
+      }
+      if (bulkTeacherAction === 'assign') {
+        summaryParts.push(`Teacher: ${bulkTeacherName.trim()}`);
+      } else if (bulkTeacherAction === 'clear') {
+        summaryParts.push('Teacher: Class Default');
+      }
+
+      setActionMessage({
+        type: 'success',
+        text: `Bulk assigned ${updatedCount} student(s) successfully (${summaryParts.join(' • ')}).`,
+      });
+      setShowBulkAssignModal(false);
+      setSelectedStudentIds(new Set());
+      await loadData();
+    } catch (err: any) {
+      setActionMessage({
+        type: 'error',
+        text: err?.message || 'Failed to apply bulk assignment.',
+      });
+    } finally {
+      setBulkAssignSubmitting(false);
+    }
+  };
+
   const openHistoryModal = async (student: Student) => {
     setSelectedStudentForHistory(student);
     const hist = await StudentService.getTransfers(student.id);
@@ -1127,6 +1323,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       tuition_expiry_date: student.tuition_expiry_date || '',
       current_class_id: student.current_class_id || '',
       assigned_hrt_id: student.assigned_hrt_id || '',
+      assigned_teacher_name: student.assigned_teacher_name || '',
       status: student.status,
       notes: student.notes || '',
     });
@@ -1138,6 +1335,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     setSubmitting(true);
     setActionMessage(null);
     try {
+      const matchedTeacher = editStudentForm.assigned_teacher_name.trim()
+        ? teacherStaffs.find((t) => t.full_name === editStudentForm.assigned_teacher_name.trim())
+        : undefined;
       await StudentService.updateStudent(editingStudent.id, {
         student_code: editStudentForm.student_code.trim(),
         full_name: editStudentForm.full_name.trim(),
@@ -1150,6 +1350,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         tuition_expiry_date: editStudentForm.tuition_expiry_date,
         current_class_id: editStudentForm.current_class_id || undefined,
         assigned_hrt_id: editStudentForm.assigned_hrt_id || undefined,
+        assigned_teacher_id: matchedTeacher?.id,
+        assigned_teacher_name: editStudentForm.assigned_teacher_name.trim() || undefined,
         status: editStudentForm.status,
         notes: editStudentForm.notes.trim() || undefined,
       });
@@ -1329,28 +1531,47 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            {`Manage student records, tuition expiry, class enrollment, and HRT assignments at ${currentBranch?.name || 'KAPLA'}`}
+            {`Manage student records, tuition expiry, class enrollment, HRT, and Teacher assignments at ${currentBranch?.name || 'KAPLA'}`}
           </p>
         </div>
 
-        {canCreateStudent && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleOpenAddModal('bulk')}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#043264] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors shadow-2xs cursor-pointer"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-[#043264]" />
-              <span>{'Import from DotB Sheet'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenAddModal('single')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{'Add New Student'}</span>
-            </button>
+        {(canCreateStudent || canEditStudent) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditStudent && (
+              <button
+                type="button"
+                onClick={handleOpenBulkAssign}
+                disabled={filteredStudents.length === 0 && selectedStudentIds.size === 0}
+                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+              >
+                <Users className="w-4 h-4 text-indigo-700" />
+                <span>
+                  {selectedStudentIds.size > 0
+                    ? `Bulk Assign (${selectedStudentIds.size})`
+                    : 'Bulk Assign HRT & Teacher'}
+                </span>
+              </button>
+            )}
+            {canCreateStudent && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleOpenAddModal('bulk')}
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#043264] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors shadow-2xs cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#043264]" />
+                  <span>{'Import from DotB Sheet'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenAddModal('single')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{'Add New Student'}</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1723,6 +1944,43 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         </div>
       </div>
 
+      {/* Bulk Selection Action Bar */}
+      {canEditStudent && selectedStudentIds.size > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5 text-xs">
+            <span className="p-1.5 rounded-lg bg-[#043264] text-white">
+              <CheckSquare className="w-4 h-4" />
+            </span>
+            <div>
+              <span className="font-bold text-slate-900">
+                {selectedStudentIds.size} student{selectedStudentIds.size > 1 ? 's' : ''} selected
+              </span>
+              <span className="text-slate-600 ml-2 hidden sm:inline">
+                Ready for bulk HRT &amp; Teacher assignment
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenBulkAssign}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-2xs cursor-pointer"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Assign HRT &amp; Teacher</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStudentIds(new Set())}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Students Table */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
         {loading ? (
@@ -1742,9 +2000,22 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-3 text-center w-8">
-                    <input type="checkbox" className="rounded border-slate-300 text-[#043264]" />
-                  </th>
+                  {canEditStudent && (
+                    <th className="py-3 px-3 text-center w-8">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        ref={(el) => {
+                          if (el) {
+                            el.indeterminate = visibleSelectedCount > 0 && !allVisibleSelected;
+                          }
+                        }}
+                        onChange={toggleSelectAllVisible}
+                        title={allVisibleSelected ? 'Deselect all visible students' : 'Select all visible students'}
+                        className="rounded border-slate-300 text-[#043264] cursor-pointer"
+                      />
+                    </th>
+                  )}
                   <th className="py-3 px-3">Student ID & Name</th>
                   <th className="py-3 px-3">Class & Level</th>
                   <th className="py-3 px-3">Mobile & Activity (CRM)</th>
@@ -1756,6 +2027,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                   </th>
                   <th className="py-3 px-3">Tuition Expiry</th>
                   <th className="py-3 px-3">Assigned HRT</th>
+                  <th className="py-3 px-3">Assigned Teacher</th>
                   <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1763,16 +2035,31 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                 {filteredStudents.map((student) => {
                   const tuition = getTuitionStatus(student.tuition_expiry_date);
                   const isSpecificHrt = Boolean(student.assigned_hrt_id);
+                  const isSpecificTeacher = Boolean(student.assigned_teacher_name);
+                  const displayTeacherName =
+                    student.assigned_teacher_name || student.current_class?.main_teacher_name || 'Unassigned';
+                  const isRowSelected = selectedStudentIds.has(student.id);
                   const monthlyAssessment = monthlyAssessmentsMap.get(student.id);
                   const isEvaluated = Boolean(monthlyAssessment);
                   const activity = studentActivitiesMap.get(student.id);
 
                   return (
-                    <tr key={student.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr
+                      key={student.id}
+                      className={`hover:bg-slate-50/70 transition-colors ${isRowSelected ? 'bg-blue-50/40' : ''}`}
+                    >
                       {/* Checkbox */}
-                      <td className="py-3 px-3 text-center">
-                        <input type="checkbox" className="rounded border-slate-300 text-[#043264]" />
-                      </td>
+                      {canEditStudent && (
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isRowSelected}
+                            onChange={() => toggleSelectStudent(student.id)}
+                            title={`Select ${student.full_name}`}
+                            className="rounded border-slate-300 text-[#043264] cursor-pointer"
+                          />
+                        </td>
+                      )}
 
                       {/* Student Info — Clickable to open Student Profile & Logcall */}
                       <td className="py-3 px-3">
@@ -1914,13 +2201,28 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       <td className="py-3 px-3">
                         <div className="font-medium text-slate-900">
                           {student.assigned_hrt?.full_name ||
-                            student.effective_hrt_name ||
+                            student.current_class?.default_hrt_name ||
                             'Unassigned'}
                         </div>
                         {isSpecificHrt ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 mt-0.5">
                             <Shield className="w-2.5 h-2.5" />
                             <span>Designated HRT</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mt-0.5">
+                            <span>Class Default</span>
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Assigned Teacher */}
+                      <td className="py-3 px-3">
+                        <div className="font-medium text-slate-900">{displayTeacherName}</div>
+                        {isSpecificTeacher ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 mt-0.5">
+                            <GraduationCap className="w-2.5 h-2.5" />
+                            <span>Designated Teacher</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mt-0.5">
@@ -1958,6 +2260,19 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                                 className="p-1.5 rounded-lg text-slate-600 hover:text-purple-600 hover:bg-purple-50 transition-colors"
                               >
                                 <UserCheck className="w-4 h-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                title="Assign or change designated Teacher"
+                                onClick={() => {
+                                  setSelectedStudentForTeacher(student);
+                                  setNewTeacherName(student.assigned_teacher_name || '');
+                                  setTeacherReason('');
+                                }}
+                                className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                              >
+                                <UserCog className="w-4 h-4" />
                               </button>
 
                               <button
@@ -2391,7 +2706,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                   </div>
                 </div>
 
-                {/* Row 4: Assigned HRT & Tuition Expiry Date */}
+                {/* Row 4: Assigned HRT & Assigned Teacher */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -2412,18 +2727,37 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Tuition Expiry Date
+                      Assigned Teacher
                     </label>
-                    <input
-                      type="date"
-                      value={newStudent.tuition_expiry_date}
-                      onChange={(e) => setNewStudent({ ...newStudent, tuition_expiry_date: e.target.value })}
+                    <select
+                      value={newStudent.assigned_teacher_name}
+                      onChange={(e) => setNewStudent({ ...newStudent, assigned_teacher_name: e.target.value })}
                       className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7] focus:ring-1 focus:ring-[#026fd7]"
-                    />
-                    <span className="text-[10px] text-slate-400 mt-0.5 block">
-                      Optional: Leave blank to set or update later
-                    </span>
+                    >
+                      <option value="">Class Default Teacher</option>
+                      {teacherStaffs.map((t) => (
+                        <option key={t.id} value={t.full_name}>
+                          {t.full_name} ({t.role})
+                        </option>
+                      ))}
+                    </select>
                   </div>
+                </div>
+
+                {/* Row 5: Tuition Expiry Date */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tuition Expiry Date
+                  </label>
+                  <input
+                    type="date"
+                    value={newStudent.tuition_expiry_date}
+                    onChange={(e) => setNewStudent({ ...newStudent, tuition_expiry_date: e.target.value })}
+                    className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7] focus:ring-1 focus:ring-[#026fd7]"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Optional: Leave blank to set or update later
+                  </span>
                 </div>
 
                 {/* Row 5: Academic Notes */}
@@ -3018,6 +3352,264 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       )}
 
       {/* =========================================================================
+          MODAL: ASSIGN DESIGNATED TEACHER
+      ========================================================================= */}
+      {selectedStudentForTeacher && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700">
+                  <UserCog className="w-5 h-5" />
+                </span>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  {'Assign Designated Teacher'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudentForTeacher(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAssignTeacher} className="space-y-3 pt-4 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="font-semibold text-slate-900">{selectedStudentForTeacher.full_name}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {'Class: '}
+                  {selectedStudentForTeacher.current_class?.name || ('Unassigned')} •{' '}
+                  {'Current Teacher: '}
+                  <span className="font-semibold text-slate-800">
+                    {selectedStudentForTeacher.assigned_teacher_name ||
+                      selectedStudentForTeacher.current_class?.main_teacher_name ||
+                      'Unassigned'}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {'Designated Teacher *'}
+                </label>
+                <select
+                  value={newTeacherName}
+                  onChange={(e) => setNewTeacherName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="">
+                    {'-- Class Default (Reset individual assignment) --'}
+                  </option>
+                  {teacherStaffs.map((t) => (
+                    <option key={t.id} value={t.full_name}>
+                      {t.full_name} ({t.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {'Reason for Assignment'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={teacherReason}
+                  onChange={(e) => setTeacherReason(e.target.value)}
+                  placeholder={'e.g. Assigned dedicated Main Teacher for speaking practice...'}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#043264]/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudentForTeacher(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-medium"
+                >
+                  {'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-xl text-white bg-[#043264] hover:bg-[#012147] font-semibold disabled:opacity-50"
+                >
+                  {submitting
+                    ? ('Saving...')
+                    : ('Confirm Assignment')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL: BULK ASSIGN HRT & TEACHER
+      ========================================================================= */}
+      {showBulkAssignModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-blue-50 text-[#043264] border border-blue-100">
+                  <Users className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">
+                    {'Bulk Assign HRT & Teacher'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {`Applying changes to ${selectedStudentsList.length} selected student(s)`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkAssignModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBulkAssignSubmit} className="space-y-4 pt-4 text-xs">
+              {/* Selected Students Preview */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="font-semibold text-slate-700 text-[11px] uppercase tracking-wider">
+                  {`Selected Students (${selectedStudentsList.length})`}
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
+                  {selectedStudentsList.slice(0, 10).map((s) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px]"
+                    >
+                      <span className="font-medium">{s.full_name}</span>
+                      {s.current_class?.name && (
+                        <span className="text-[10px] text-slate-400">({s.current_class.name})</span>
+                      )}
+                    </span>
+                  ))}
+                  {selectedStudentsList.length > 10 && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[#043264] font-semibold text-[11px]">
+                      +{selectedStudentsList.length - 10} more
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Bulk HRT Selection */}
+              <div className="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-semibold text-slate-800 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-purple-700" />
+                    <span>Assigned HRT</span>
+                  </label>
+                  <select
+                    value={bulkHrtAction}
+                    onChange={(e) => setBulkHrtAction(e.target.value as 'keep' | 'assign' | 'clear')}
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700"
+                  >
+                    <option value="keep">Keep existing HRT (No change)</option>
+                    <option value="assign">Assign Designated HRT</option>
+                    <option value="clear">Revert to Class Default HRT</option>
+                  </select>
+                </div>
+                {bulkHrtAction === 'assign' && (
+                  <select
+                    required
+                    value={bulkHrtId}
+                    onChange={(e) => setBulkHrtId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="">-- Select HRT --</option>
+                    {hrtStaffs.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.full_name} ({h.email})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Bulk Teacher Selection */}
+              <div className="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-semibold text-slate-800 flex items-center gap-1.5">
+                    <UserCog className="w-4 h-4 text-indigo-700" />
+                    <span>Assigned Teacher</span>
+                  </label>
+                  <select
+                    value={bulkTeacherAction}
+                    onChange={(e) => setBulkTeacherAction(e.target.value as 'keep' | 'assign' | 'clear')}
+                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700"
+                  >
+                    <option value="keep">Keep existing Teacher (No change)</option>
+                    <option value="assign">Assign Designated Teacher</option>
+                    <option value="clear">Revert to Class Default Teacher</option>
+                  </select>
+                </div>
+                {bulkTeacherAction === 'assign' && (
+                  <select
+                    required
+                    value={bulkTeacherName}
+                    onChange={(e) => setBulkTeacherName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="">-- Select Teacher --</option>
+                    {teacherStaffs.map((t) => (
+                      <option key={t.id} value={t.full_name}>
+                        {t.full_name} ({t.role})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Optional Reason */}
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {'Assignment Note / Reason (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={bulkAssignReason}
+                  onChange={(e) => setBulkAssignReason(e.target.value)}
+                  placeholder="e.g. Term cohort staff allocation"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#043264]/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkAssignModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-medium hover:bg-slate-50"
+                >
+                  {'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    bulkAssignSubmitting ||
+                    (bulkHrtAction === 'keep' && bulkTeacherAction === 'keep')
+                  }
+                  className="px-4 py-2 rounded-xl text-white bg-[#043264] hover:bg-[#012147] font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {bulkAssignSubmitting
+                    ? 'Applying...'
+                    : `Apply to ${selectedStudentsList.length} Student(s)`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
           MODAL: TRANSFER HISTORY
       ========================================================================= */}
       {selectedStudentForHistory && (
@@ -3204,7 +3796,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     {'Class'}
@@ -3236,6 +3828,24 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                     {hrtStaffs.map((h) => (
                       <option key={h.id} value={h.id}>
                         {h.full_name} ({h.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {'Assigned Teacher'}
+                  </label>
+                  <select
+                    value={editStudentForm.assigned_teacher_name}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, assigned_teacher_name: e.target.value })}
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
+                  >
+                    <option value="">{'— Class Default Teacher —'}</option>
+                    {teacherStaffs.map((t) => (
+                      <option key={t.id} value={t.full_name}>
+                        {t.full_name} ({t.role})
                       </option>
                     ))}
                   </select>

@@ -150,6 +150,8 @@ export interface Student {
   status: StudentStatus;
   current_class_id?: string;
   assigned_hrt_id?: string;
+  assigned_teacher_id?: string;
+  assigned_teacher_name?: string;
   notes?: string;
   created_at?: string;
   updated_at?: string;
@@ -158,6 +160,7 @@ export interface Student {
   current_class_name?: string;
   assigned_hrt?: UserProfile;
   effective_hrt_name?: string;
+  effective_teacher_name?: string;
 }
 
 export interface Enrollment {
