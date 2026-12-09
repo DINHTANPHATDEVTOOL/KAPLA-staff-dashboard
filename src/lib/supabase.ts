@@ -4468,9 +4468,10 @@ export const StudentService = {
 
   async transferClass(studentId: string, toClassId: string, reason: string): Promise<void> {
     if (realSupabase) {
+      const cleanToClassId = sanitizeUUID(toClassId);
       const { error } = await realSupabase.rpc('transfer_student_class', {
         p_student_id: studentId,
-        p_to_class_id: toClassId,
+        p_to_class_id: cleanToClassId,
         p_reason: reason,
       });
       if (error) throw error;
@@ -4631,7 +4632,18 @@ export const StudentService = {
         query = query.eq('branch_id', branchId);
       }
       const { data, error } = await query;
-      if (!error && data) return data;
+      if (!error && data) {
+        return data.map((row: any) => {
+          const catMatch = (row.notes || '').match(/\[TaskCategory:\s*([^\]]+)\]/i);
+          const restoredType = catMatch ? catMatch[1].trim() : row.task_type;
+          const cleanNotes = (row.notes || '').replace(/\[TaskCategory:\s*[^\]]+\]/gi, '').trim() || undefined;
+          return {
+            ...row,
+            task_type: restoredType,
+            notes: cleanNotes,
+          };
+        });
+      }
     }
     return MockStorageService.getCareTasks(callerId, branchId, isSysAdmin, isCm);
   },
@@ -4650,16 +4662,46 @@ export const StudentService = {
 
   async createCareTask(task: Omit<StudentTask, 'id' | 'created_at' | 'updated_at'>): Promise<StudentTask> {
     if (realSupabase) {
+      // Map UI 5-classification task types to valid Postgres CHECK constraint values
+      const uiToDbTaskType: Record<string, string> = {
+        task_admin: 'progress_report',
+        call_care: 'care_call',
+        call_epp: 'attendance_check',
+        parent_meeting: 'tuition_reminder',
+        tutoring: 'academic_support',
+        care_call: 'care_call',
+        progress_report: 'progress_report',
+        tuition_reminder: 'tuition_reminder',
+        attendance_check: 'attendance_check',
+        academic_support: 'academic_support',
+      };
+      const dbTaskType = uiToDbTaskType[task.task_type] || 'care_call';
+      const cleanedNotes = (task.notes || '').replace(/\[TaskCategory:\s*[^\]]+\]/gi, '').trim();
+      const notesWithCategory = `[TaskCategory: ${task.task_type}]${cleanedNotes ? ' ' + cleanedNotes : ''}`;
+
       const { data, error } = await realSupabase
         .from('student_tasks')
-        .insert([{
-          ...task,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }])
+        .insert([
+          {
+            student_id: task.student_id,
+            branch_id: task.branch_id,
+            title: task.title,
+            task_type: dbTaskType,
+            due_date: task.due_date,
+            status: task.status || 'pending',
+            notes: notesWithCategory,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ])
         .select(`*, student:students(*, current_class:classes(*))`)
         .single();
-      if (!error && data) return data;
+      if (error) throw error;
+      return {
+        ...data,
+        task_type: task.task_type,
+        notes: cleanedNotes || undefined,
+      };
     }
     return MockStorageService.createCareTask(task);
   },
@@ -4727,6 +4769,30 @@ export const StudentService = {
         .select('*, branch:branches(*), current_class:classes(*), assigned_hrt:profiles!students_assigned_hrt_id_fkey(*)')
         .single();
       if (error) throw error;
+
+      // Cross-page sync: keep renewal_tracking synchronized when tuition_expiry_date or assigned_hrt_id changes
+      const effectiveExpiry =
+        data.tuition_expiry_date && data.tuition_expiry_date !== '1970-01-01' ? data.tuition_expiry_date : null;
+      if (effectiveExpiry && ('tuition_expiry_date' in updates || 'assigned_hrt_id' in updates)) {
+        try {
+          const diffDays = Math.ceil((new Date(effectiveExpiry).getTime() - Date.now()) / 86400000);
+          const riskLevel = diffDays <= 14 ? 'high' : diffDays <= 30 ? 'medium' : 'low';
+          await realSupabase.from('renewal_tracking').upsert(
+            {
+              student_id: studentId,
+              branch_id: data.branch_id,
+              current_expiry_date: effectiveExpiry,
+              risk_level: riskLevel,
+              assigned_hrt_id: data.assigned_hrt_id || null,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'student_id' }
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+
       return normalizeSupabaseStudentRow(data, undefined, updates.nickname);
     }
     return MockStorageService.updateStudent(studentId, updates);
@@ -5223,11 +5289,39 @@ export const RenewalService = {
 
   async updateRecord(id: string, updates: Partial<RenewalRecord>): Promise<void> {
     if (realSupabase) {
-      const { error } = await realSupabase
+      const dbUpdates: any = { ...updates, updated_at: new Date().toISOString() };
+      delete dbUpdates.student;
+      delete dbUpdates.branch;
+      delete dbUpdates.assigned_hrt;
+      delete dbUpdates.days_remaining;
+      delete dbUpdates.assigned_hrt_name;
+
+      const { data: updatedRec, error } = await realSupabase
         .from('renewal_tracking')
-        .update({ ...updates, updated_at: new Date().toISOString() })
-        .eq('id', id);
+        .update(dbUpdates)
+        .eq('id', id)
+        .select('id, student_id, status, new_expiry_date, current_expiry_date')
+        .single();
       if (error) throw error;
+
+      // Cross-page sync: when renewed with a new expiry date, update students.tuition_expiry_date
+      const syncedExpiry =
+        updates.status === 'renewed' && (updates.new_expiry_date || updatedRec?.new_expiry_date)
+          ? updates.new_expiry_date || updatedRec?.new_expiry_date
+          : updates.current_expiry_date;
+      if (updatedRec?.student_id && syncedExpiry) {
+        try {
+          await realSupabase
+            .from('students')
+            .update({
+              tuition_expiry_date: syncedExpiry,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', updatedRec.student_id);
+        } catch {
+          // non-blocking
+        }
+      }
       return;
     }
     MockStorageService.updateRenewalRecord(id, updates);

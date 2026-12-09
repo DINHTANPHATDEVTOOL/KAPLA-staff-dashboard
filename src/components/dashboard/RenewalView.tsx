@@ -121,7 +121,14 @@ export const RenewalView: React.FC = () => {
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('renewal_tracking', loadData);
+    const unsubRenewals = subscribeToTableChanges('renewal_tracking', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubRenewals();
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id]);
 
   // Handle Admin Update Threshold

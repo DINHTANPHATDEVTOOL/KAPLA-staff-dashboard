@@ -189,7 +189,14 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('parent_feedbacks', loadData);
+    const unsubFeedbacks = subscribeToTableChanges('parent_feedbacks', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubFeedbacks();
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id]);
 
   // Handle student select auto-fill parent info

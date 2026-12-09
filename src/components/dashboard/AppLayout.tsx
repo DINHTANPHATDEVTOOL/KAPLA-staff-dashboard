@@ -19,7 +19,7 @@ import { ActivityLogsView } from './ActivityLogsView';
 import { AutomatedEmailsView } from './AutomatedEmailsView';
 import { DashboardNavSection, UserProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { MockStorageService, realSupabase } from '../../lib/supabase';
+import { MockStorageService, realSupabase, subscribeToTableChanges } from '../../lib/supabase';
 import { Construction, Shield } from 'lucide-react';
 
 export const AppLayout: React.FC = () => {
@@ -63,6 +63,10 @@ export const AppLayout: React.FC = () => {
 
   useEffect(() => {
     checkPendingCount();
+    const unsubProfiles = subscribeToTableChanges('profiles', checkPendingCount);
+    return () => {
+      unsubProfiles();
+    };
   }, [activeSection]);
 
   const handleRefresh = async () => {

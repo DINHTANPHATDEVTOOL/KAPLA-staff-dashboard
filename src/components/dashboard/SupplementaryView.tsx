@@ -24,7 +24,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { SupplementarySession, SessionStatus, AttendanceStatus, ClassRoom, UserProfile, Student } from '../../types';
-import { SupplementaryService, StudentService, realSupabase, MockStorageService } from '../../lib/supabase';
+import { SupplementaryService, StudentService, realSupabase, MockStorageService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const SupplementaryView: React.FC = () => {
   const { currentBranch, profile, activeRole } = useAuth();
@@ -74,19 +74,16 @@ export const SupplementaryView: React.FC = () => {
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [sData, stData] = await Promise.all([
+      const [sData, stData, clsData] = await Promise.all([
         SupplementaryService.getSessions(branchId),
         StudentService.getStudents(branchId),
+        StudentService.getClasses(branchId),
       ]);
       setSessions(sData);
       setStudents(stData);
+      setClasses(clsData);
 
       if (realSupabase) {
-        let cq = realSupabase.from('classes').select('*').eq('status', 'active');
-        if (branchId) cq = cq.eq('branch_id', branchId);
-        const { data: cData } = await cq;
-        if (cData) setClasses(cData);
-
         const { data: mData } = await realSupabase
           .from('branch_memberships')
           .select('user_id, role, profile:profiles(*)')
@@ -96,7 +93,6 @@ export const SupplementaryView: React.FC = () => {
           setTeachers(tList);
         }
       } else {
-        setClasses(MockStorageService.getClasses());
         setTeachers(MockStorageService.getProfiles());
       }
     } catch (err: any) {
@@ -108,15 +104,13 @@ export const SupplementaryView: React.FC = () => {
 
   useEffect(() => {
     loadData();
-
-    const handleSync = () => {
-      loadData();
-    };
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('kapla-storage-change', handleSync);
+    const unsubSessions = subscribeToTableChanges('supplementary_sessions', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
     return () => {
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('kapla-storage-change', handleSync);
+      unsubSessions();
+      unsubStudents();
+      unsubClasses();
     };
   }, [currentBranch?.id]);
 

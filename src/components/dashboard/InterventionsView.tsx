@@ -185,7 +185,14 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('interventions', loadData);
+    const unsubInterventions = subscribeToTableChanges('interventions', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubInterventions();
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id]);
 
   const handleStudentSelect = (studentId: string) => {

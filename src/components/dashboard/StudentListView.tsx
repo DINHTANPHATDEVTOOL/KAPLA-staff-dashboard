@@ -230,8 +230,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
   // Add (Create): EC, HRT, SOO (plus CM, Admin; excluding teachers)
   const canCreateStudent = isSysAdmin || isCM || isEC || isHRT || isSOO;
   const canEditStudent = isSysAdmin || isCM || isHT || isHRT || isEC || isSOO;
-  // CM and System Admin can delete students
+  // CM and System Admin can delete students and transfer classes (enforced by DB trigger)
   const canDeleteStudent = isSysAdmin || isCM;
+  const canTransferClass = isSysAdmin || isCM;
   // Customer Specification: SOO, HT, CM, Admin can schedule reminder appointments
   const canCreateReminder = isSysAdmin || isCM || isHT || isSOO;
 
@@ -509,9 +510,17 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     loadData();
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubAssessments = subscribeToTableChanges('student_assessments', loadData);
+    const unsubInterventions = subscribeToTableChanges('interventions', loadData);
+    const unsubFeedbacks = subscribeToTableChanges('parent_feedbacks', loadData);
+    const unsubRenewals = subscribeToTableChanges('renewal_tracking', loadData);
     return () => {
       unsubStudents();
       unsubClasses();
+      unsubAssessments();
+      unsubInterventions();
+      unsubFeedbacks();
+      unsubRenewals();
     };
   }, [currentBranch?.id, profile?.id, isSysAdmin, isCM]);
 
@@ -1343,6 +1352,17 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       const matchedTeacher = editStudentForm.assigned_teacher_name.trim()
         ? teacherStaffs.find((t) => t.full_name === editStudentForm.assigned_teacher_name.trim())
         : undefined;
+      const classChanged =
+        canTransferClass &&
+        editStudentForm.current_class_id &&
+        editStudentForm.current_class_id !== (editingStudent.current_class_id || '');
+      if (classChanged) {
+        await StudentService.transferClass(
+          editingStudent.id,
+          editStudentForm.current_class_id,
+          'Class updated via Edit Student Profile'
+        );
+      }
       await StudentService.updateStudent(editingStudent.id, {
         student_code: editStudentForm.student_code.trim(),
         full_name: editStudentForm.full_name.trim(),
@@ -1353,7 +1373,6 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         parent_phone: editStudentForm.parent_phone.trim() || undefined,
         parent_email: editStudentForm.parent_email.trim() || undefined,
         tuition_expiry_date: editStudentForm.tuition_expiry_date,
-        current_class_id: editStudentForm.current_class_id || undefined,
         assigned_hrt_id: editStudentForm.assigned_hrt_id || undefined,
         assigned_teacher_id: matchedTeacher?.id,
         assigned_teacher_name: editStudentForm.assigned_teacher_name.trim() || undefined,
@@ -2239,11 +2258,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       {/* Actions */}
                       <td className="py-3 px-3 text-right">
                         <div className="inline-flex items-center gap-1">
-                          {canEditStudent && (
-                            <>
+                          {canTransferClass && (
                               <button
                                 type="button"
-                                title="Transfer student class"
+                                title="Transfer student class (Admin & CM Only)"
                                 onClick={() => {
                                   setSelectedStudentForTransfer(student);
                                   setTransferClassId('');
@@ -2253,6 +2271,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                               >
                                 <ArrowRightLeft className="w-4 h-4" />
                               </button>
+                          )}
+
+                          {canEditStudent && (
+                            <>
 
                               <button
                                 type="button"
@@ -3808,8 +3830,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                   </label>
                   <select
                     value={editStudentForm.current_class_id}
+                    disabled={!canTransferClass}
                     onChange={(e) => setEditStudentForm({ ...editStudentForm, current_class_id: e.target.value })}
-                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="">{'— No Class Assigned —'}</option>
                     {classes.map((c) => (

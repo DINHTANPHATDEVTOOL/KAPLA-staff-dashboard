@@ -37,7 +37,7 @@ import {
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { isDevMockMode, MockStorageService, realSupabase, StaffService } from '../../lib/supabase';
+import { isDevMockMode, MockStorageService, realSupabase, StaffService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const StaffApprovalView: React.FC = () => {
   const { profile, activeRole, currentBranch, availableBranches } = useAuth();
@@ -118,15 +118,11 @@ export const StaffApprovalView: React.FC = () => {
 
   useEffect(() => {
     loadData();
-
-    const handleSync = () => {
-      loadData();
-    };
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('kapla-storage-change', handleSync);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     return () => {
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('kapla-storage-change', handleSync);
+      unsubProfiles();
+      unsubMemberships();
     };
   }, [loadData]);
 
