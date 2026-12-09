@@ -161,7 +161,14 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('student_assessments', loadData);
+    const unsubAssessments = subscribeToTableChanges('student_assessments', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubAssessments();
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id]);
 
   // Selected student in modal
@@ -1138,9 +1145,9 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
-                          Class: {selectedStudent.current_class?.name || 'PH-L6-0030'} • Level:{' '}
-                          {selectedStudent.current_class?.level || 'Level 6'} • Main Teacher:{' '}
-                          {selectedStudent.current_class?.main_teacher_name || 'Jamie William'}
+                          Class: {selectedStudent.current_class?.name || 'Unassigned'} • Level:{' '}
+                          {selectedStudent.current_class?.level || '—'} • Main Teacher:{' '}
+                          {selectedStudent.assigned_teacher_name || selectedStudent.current_class?.main_teacher_name || 'Unassigned'}
                         </div>
                       </div>
                     </div>

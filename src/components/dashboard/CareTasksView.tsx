@@ -112,7 +112,14 @@ export const CareTasksView: React.FC = () => {
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('student_tasks', loadData);
+    const unsubTasks = subscribeToTableChanges('student_tasks', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubTasks();
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id, profile?.id, isSysAdmin, isCM, isHT, isSOO]);
 
   const handleToggleStatus = async (task: StudentTask) => {

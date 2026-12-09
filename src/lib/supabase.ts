@@ -3749,15 +3749,65 @@ function applyTeacherToNotes(
   return combined || null;
 }
 
+function extractClassStaffFromSchedule(schedule?: string | null): {
+  cleanSchedule: string;
+  mainTeacherName?: string;
+  defaultHrtName?: string;
+  taName?: string;
+} {
+  if (!schedule) return { cleanSchedule: '' };
+  const mainMatch = schedule.match(/\[MainTeacher:\s*([^\]]+)\]/i);
+  const hrtMatch = schedule.match(/\[DefaultHRT:\s*([^\]]+)\]/i);
+  const taMatch = schedule.match(/\[TA:\s*([^\]]+)\]/i);
+  const cleanSchedule = schedule
+    .replace(/\[MainTeacher:\s*[^\]]+\]/gi, '')
+    .replace(/\[DefaultHRT:\s*[^\]]+\]/gi, '')
+    .replace(/\[TA:\s*[^\]]+\]/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return {
+    cleanSchedule,
+    mainTeacherName: mainMatch ? mainMatch[1].trim() : undefined,
+    defaultHrtName: hrtMatch ? hrtMatch[1].trim() : undefined,
+    taName: taMatch ? taMatch[1].trim() : undefined,
+  };
+}
+
+function applyClassStaffToSchedule(
+  schedule: string | null | undefined,
+  staff: {
+    mainTeacherName?: string | null;
+    defaultHrtName?: string | null;
+    taName?: string | null;
+  }
+): string | null {
+  const { cleanSchedule } = extractClassStaffFromSchedule(schedule);
+  const tags: string[] = [];
+  if (staff.mainTeacherName?.trim()) tags.push(`[MainTeacher: ${staff.mainTeacherName.trim()}]`);
+  if (staff.defaultHrtName?.trim()) tags.push(`[DefaultHRT: ${staff.defaultHrtName.trim()}]`);
+  if (staff.taName?.trim()) tags.push(`[TA: ${staff.taName.trim()}]`);
+  const combined = [cleanSchedule, ...tags].filter(Boolean).join(' ').trim();
+  return combined || null;
+}
+
 function enrichClassWithProfileNames(cls: any, profileNameMap?: Map<string, string>) {
   if (!cls) return undefined;
+  const parsed = extractClassStaffFromSchedule(cls.schedule);
   return {
     ...cls,
+    schedule: parsed.cleanSchedule || undefined,
     default_hrt_name:
-      cls.default_hrt_name || (cls.default_hrt_id ? profileNameMap?.get(cls.default_hrt_id) : undefined),
+      (cls.default_hrt_id ? profileNameMap?.get(cls.default_hrt_id) : undefined) ||
+      cls.default_hrt_name ||
+      parsed.defaultHrtName,
     main_teacher_name:
-      cls.main_teacher_name || (cls.main_teacher_id ? profileNameMap?.get(cls.main_teacher_id) : undefined),
-    ta_name: cls.ta_name || (cls.ta_id ? profileNameMap?.get(cls.ta_id) : undefined),
+      (cls.main_teacher_id ? profileNameMap?.get(cls.main_teacher_id) : undefined) ||
+      cls.main_teacher_name ||
+      parsed.mainTeacherName,
+    ta_name:
+      (cls.ta_id ? profileNameMap?.get(cls.ta_id) : undefined) ||
+      cls.ta_name ||
+      parsed.taName,
   };
 }
 
@@ -3979,22 +4029,40 @@ export const StudentService = {
     schedule?: string;
   }): Promise<ClassRoom> {
     if (realSupabase) {
+      const { data: profileRows } = await realSupabase.from('profiles').select('id, full_name');
+      const profileNameMap = new Map<string, string>();
+      (profileRows || []).forEach((p: any) => {
+        if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+      });
+
+      const validHrtId =
+        payload.default_hrt_id && profileNameMap.has(payload.default_hrt_id) ? payload.default_hrt_id : null;
+      const validTeacherId =
+        payload.main_teacher_id && profileNameMap.has(payload.main_teacher_id) ? payload.main_teacher_id : null;
+      const validTaId = payload.ta_id && profileNameMap.has(payload.ta_id) ? payload.ta_id : null;
+
+      const scheduleWithStaff = applyClassStaffToSchedule(payload.schedule, {
+        mainTeacherName: validTeacherId ? null : payload.main_teacher_name,
+        defaultHrtName: validHrtId ? null : payload.default_hrt_name,
+        taName: validTaId ? null : payload.ta_name,
+      });
+
       const { data, error } = await realSupabase
         .from('classes')
         .insert({
           branch_id: payload.branch_id,
           name: payload.name,
           level: payload.level || 'Standard',
-          default_hrt_id: payload.default_hrt_id || null,
-          main_teacher_id: payload.main_teacher_id || null,
-          ta_id: payload.ta_id || null,
-          schedule: payload.schedule || null,
+          default_hrt_id: validHrtId,
+          main_teacher_id: validTeacherId,
+          ta_id: validTaId,
+          schedule: scheduleWithStaff,
           status: 'active',
         })
         .select()
         .single();
       if (error) throw error;
-      return data;
+      return enrichClassWithProfileNames(data, profileNameMap);
     }
     return MockStorageService.createClass(payload);
   },
@@ -4056,35 +4124,76 @@ export const StudentService = {
     updates: {
       name?: string;
       level?: string;
-      main_teacher_id?: string;
-      main_teacher_name?: string;
-      default_hrt_id?: string;
-      default_hrt_name?: string;
-      ta_id?: string;
-      ta_name?: string;
-      schedule?: string;
+      main_teacher_id?: string | null;
+      main_teacher_name?: string | null;
+      default_hrt_id?: string | null;
+      default_hrt_name?: string | null;
+      ta_id?: string | null;
+      ta_name?: string | null;
+      schedule?: string | null;
       status?: 'active' | 'inactive';
     }
   ): Promise<{ updatedClass: ClassRoom; cascadedStudentsCount: number }> {
     if (realSupabase) {
-      const { data: oldClass } = await realSupabase
-        .from('classes')
-        .select('*')
-        .eq('id', classId)
-        .single();
+      const [{ data: oldClass }, { data: profileRows }] = await Promise.all([
+        realSupabase.from('classes').select('*').eq('id', classId).single(),
+        realSupabase.from('profiles').select('id, full_name'),
+      ]);
+
+      const profileNameMap = new Map<string, string>();
+      (profileRows || []).forEach((p: any) => {
+        if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+      });
 
       const oldName = oldClass?.name;
       const newName = updates.name?.trim() || oldName;
+      const oldParsed = extractClassStaffFromSchedule(oldClass?.schedule);
+
+      // Resolve Main Teacher (UUID only if present in profiles; name fallback in schedule metadata)
+      let nextMainTeacherId: string | null = oldClass?.main_teacher_id || null;
+      let nextMainTeacherName: string | null = oldParsed.mainTeacherName || null;
+      if ('main_teacher_id' in updates || 'main_teacher_name' in updates) {
+        const candidateId = updates.main_teacher_id || null;
+        nextMainTeacherId = candidateId && profileNameMap.has(candidateId) ? candidateId : null;
+        nextMainTeacherName = nextMainTeacherId
+          ? null
+          : updates.main_teacher_name?.trim() || null;
+      }
+
+      // Resolve Default HRT
+      let nextHrtId: string | null = oldClass?.default_hrt_id || null;
+      let nextHrtName: string | null = oldParsed.defaultHrtName || null;
+      if ('default_hrt_id' in updates || 'default_hrt_name' in updates) {
+        const candidateId = updates.default_hrt_id || null;
+        nextHrtId = candidateId && profileNameMap.has(candidateId) ? candidateId : null;
+        nextHrtName = nextHrtId ? null : updates.default_hrt_name?.trim() || null;
+      }
+
+      // Resolve TA
+      let nextTaId: string | null = oldClass?.ta_id || null;
+      let nextTaName: string | null = oldParsed.taName || null;
+      if ('ta_id' in updates || 'ta_name' in updates) {
+        const candidateId = updates.ta_id || null;
+        nextTaId = candidateId && profileNameMap.has(candidateId) ? candidateId : null;
+        nextTaName = nextTaId ? null : updates.ta_name?.trim() || null;
+      }
+
+      const baseSchedule = 'schedule' in updates ? updates.schedule : oldClass?.schedule;
+      const nextSchedule = applyClassStaffToSchedule(baseSchedule, {
+        mainTeacherName: nextMainTeacherName,
+        defaultHrtName: nextHrtName,
+        taName: nextTaName,
+      });
 
       const { data: updatedClass, error: classErr } = await realSupabase
         .from('classes')
         .update({
           name: newName,
           level: updates.level?.trim() || oldClass?.level,
-          main_teacher_id: updates.main_teacher_id || null,
-          default_hrt_id: updates.default_hrt_id || null,
-          ta_id: updates.ta_id || null,
-          schedule: updates.schedule || null,
+          main_teacher_id: nextMainTeacherId,
+          default_hrt_id: nextHrtId,
+          ta_id: nextTaId,
+          schedule: nextSchedule,
           updated_at: new Date().toISOString(),
         })
         .eq('id', classId)
@@ -4113,43 +4222,74 @@ export const StudentService = {
         }
       }
 
-      return { updatedClass: updatedClass || oldClass, cascadedStudentsCount: cascadedCount };
+      return {
+        updatedClass: enrichClassWithProfileNames(updatedClass || oldClass, profileNameMap),
+        cascadedStudentsCount: cascadedCount,
+      };
     }
-    return MockStorageService.updateClass(classId, updates);
+    return MockStorageService.updateClass(classId, updates as any);
   },
 
   async getStaffList(branchId?: string): Promise<StaffDirectoryItem[]> {
     if (realSupabase) {
       try {
-        const { data: pData } = await realSupabase.from('profiles').select('*');
-        const { data: mData } = await realSupabase.from('branch_memberships').select('*');
-        const { data: cData } = await realSupabase.from('classes').select('*');
+        let cq = realSupabase.from('classes').select('*').eq('status', 'active');
+        if (branchId) cq = cq.eq('branch_id', branchId);
+
+        const [{ data: pData }, { data: mData }, { data: cData }] = await Promise.all([
+          realSupabase.from('profiles').select('*'),
+          realSupabase.from('branch_memberships').select('*'),
+          cq,
+        ]);
 
         if (pData && pData.length > 0) {
+          const profileNameMap = new Map<string, string>();
+          pData.forEach((p: any) => {
+            if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+          });
+
+          const enrichedClasses = (cData || []).map((c: any) => enrichClassWithProfileNames(c, profileNameMap));
+
+          const findAssignedClasses = (staffId: string, fullName: string): string[] => {
+            const lowerName = fullName.trim().toLowerCase();
+            return enrichedClasses
+              .filter(
+                (c: any) =>
+                  c.main_teacher_id === staffId ||
+                  c.default_hrt_id === staffId ||
+                  c.ta_id === staffId ||
+                  (lowerName && c.main_teacher_name?.trim().toLowerCase() === lowerName) ||
+                  (lowerName && c.default_hrt_name?.trim().toLowerCase() === lowerName) ||
+                  (lowerName && c.ta_name?.trim().toLowerCase() === lowerName)
+              )
+              .map((c: any) => c.name);
+          };
+
           const mockStaff = MockStorageService.getStaffList(branchId);
           const map = new Map<string, StaffDirectoryItem>();
 
           for (const s of mockStaff) {
-            map.set(s.email.toLowerCase(), s);
+            map.set(s.email.toLowerCase(), {
+              ...s,
+              assigned_classes: findAssignedClasses(s.id, s.full_name),
+            });
           }
 
           for (const p of pData) {
             if (p.status !== 'active') continue;
-            const mem = (mData || []).find((m: any) => m.user_id === p.id);
+            const mem = (mData || []).find((m: any) => m.user_id === p.id && (!branchId || m.branch_id === branchId));
             const role = mem?.role || (p.system_role === 'system_admin' ? 'System Administrator' : 'HRT');
-            const assignedClasses: string[] = (cData || [])
-              .filter((c: any) => c.main_teacher_id === p.id || c.default_hrt_id === p.id || c.ta_id === p.id)
-              .map((c: any) => c.name);
-
             const existing = map.get(p.email.toLowerCase());
+            const displayName = p.full_name || existing?.full_name || 'Staff Member';
+
             map.set(p.email.toLowerCase(), {
               id: p.id,
               user_id: p.id,
-              full_name: p.full_name || existing?.full_name || 'Staff Member',
+              full_name: displayName,
               role: (role as StaffRole) || existing?.role || 'Main Teacher',
               email: p.email,
               phone: p.phone || existing?.phone || '',
-              assigned_classes: assignedClasses.length > 0 ? assignedClasses : (existing?.assigned_classes || []),
+              assigned_classes: findAssignedClasses(p.id, displayName),
               status: p.status || 'active',
             });
           }
@@ -4162,6 +4302,96 @@ export const StudentService = {
     return MockStorageService.getStaffList(branchId);
   },
 
+  async _syncStaffClassAssignmentsToCloud(params: {
+    staffId: string;
+    fullName: string;
+    previousFullName?: string;
+    email?: string;
+    role: StaffRole;
+    assignedClasses: string[];
+  }): Promise<void> {
+    if (!realSupabase) return;
+
+    const { staffId, fullName, previousFullName, email, role, assignedClasses } = params;
+    const [{ data: pData }, { data: cData }] = await Promise.all([
+      realSupabase.from('profiles').select('id, email, full_name'),
+      realSupabase.from('classes').select('*').eq('status', 'active'),
+    ]);
+
+    const profileRows = pData || [];
+    const profileNameMap = new Map<string, string>();
+    profileRows.forEach((p: any) => {
+      if (p.id && p.full_name) profileNameMap.set(p.id, p.full_name);
+    });
+
+    const matchedProfile =
+      profileRows.find((p: any) => p.id === staffId) ||
+      (email ? profileRows.find((p: any) => p.email?.toLowerCase() === email.toLowerCase()) : undefined);
+
+    const isHrtRole = role === 'HRT';
+    const isTaRole = role === 'TA';
+    const targetSet = new Set(assignedClasses.map((n) => n.trim().toLowerCase()));
+    const matchNames = new Set(
+      [fullName, previousFullName].filter(Boolean).map((n) => n!.trim().toLowerCase())
+    );
+
+    const enrichedClasses = (cData || []).map((c: any) => enrichClassWithProfileNames(c, profileNameMap));
+
+    for (const cls of enrichedClasses) {
+      const shouldBeAssigned = targetSet.has(cls.name.trim().toLowerCase());
+
+      if (isHrtRole) {
+        const currentlyAssigned =
+          (matchedProfile && cls.default_hrt_id === matchedProfile.id) ||
+          (cls.default_hrt_name && matchNames.has(cls.default_hrt_name.trim().toLowerCase()));
+
+        if (shouldBeAssigned && !currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            default_hrt_id: matchedProfile?.id || null,
+            default_hrt_name: fullName,
+          });
+        } else if (!shouldBeAssigned && currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            default_hrt_id: null,
+            default_hrt_name: null,
+          });
+        }
+      } else if (isTaRole) {
+        const currentlyAssigned =
+          (matchedProfile && cls.ta_id === matchedProfile.id) ||
+          (cls.ta_name && matchNames.has(cls.ta_name.trim().toLowerCase()));
+
+        if (shouldBeAssigned && !currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            ta_id: matchedProfile?.id || null,
+            ta_name: fullName,
+          });
+        } else if (!shouldBeAssigned && currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            ta_id: null,
+            ta_name: null,
+          });
+        }
+      } else {
+        const currentlyAssigned =
+          (matchedProfile && cls.main_teacher_id === matchedProfile.id) ||
+          (cls.main_teacher_name && matchNames.has(cls.main_teacher_name.trim().toLowerCase()));
+
+        if (shouldBeAssigned && !currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            main_teacher_id: matchedProfile?.id || null,
+            main_teacher_name: fullName,
+          });
+        } else if (!shouldBeAssigned && currentlyAssigned) {
+          await this.updateClass(cls.id, {
+            main_teacher_id: null,
+            main_teacher_name: null,
+          });
+        }
+      }
+    }
+  },
+
   async createStaff(payload: {
     full_name: string;
     email: string;
@@ -4170,7 +4400,17 @@ export const StudentService = {
     branch_id?: string;
     assigned_classes?: string[];
   }): Promise<StaffDirectoryItem> {
-    return MockStorageService.createStaff(payload);
+    const created = MockStorageService.createStaff(payload);
+    if (realSupabase && payload.assigned_classes && payload.assigned_classes.length > 0) {
+      await this._syncStaffClassAssignmentsToCloud({
+        staffId: created.id,
+        fullName: payload.full_name.trim(),
+        email: payload.email.trim(),
+        role: payload.role,
+        assignedClasses: payload.assigned_classes,
+      });
+    }
+    return created;
   },
 
   async updateStaffDirectory(
@@ -4183,7 +4423,47 @@ export const StudentService = {
       assigned_classes?: string[];
     }
   ): Promise<StaffDirectoryItem> {
-    return MockStorageService.updateStaffDirectory(staffId, updates);
+    // Capture previous name before local update if available
+    const prevLocal = MockStorageService.getStaffList().find(
+      (s) => s.id === staffId || (updates.email && s.email.toLowerCase() === updates.email.toLowerCase())
+    );
+    let updatedLocal: StaffDirectoryItem;
+    try {
+      updatedLocal = MockStorageService.updateStaffDirectory(staffId, updates);
+    } catch {
+      // Staff may exist only in Supabase profiles (not in mock localStorage)
+      updatedLocal = {
+        id: staffId,
+        user_id: staffId,
+        full_name: updates.full_name || 'Staff Member',
+        email: updates.email || '',
+        role: updates.role || 'Main Teacher',
+        phone: updates.phone || '',
+        assigned_classes: updates.assigned_classes || [],
+        status: 'active',
+      };
+    }
+
+    if (realSupabase) {
+      if (updates.assigned_classes !== undefined) {
+        await this._syncStaffClassAssignmentsToCloud({
+          staffId,
+          fullName: updates.full_name?.trim() || updatedLocal.full_name,
+          previousFullName: prevLocal?.full_name,
+          email: updates.email?.trim() || updatedLocal.email,
+          role: updates.role || updatedLocal.role,
+          assignedClasses: updates.assigned_classes,
+        });
+      }
+      if (sanitizeUUID(staffId) && (updates.full_name || updates.phone !== undefined)) {
+        const profilePatch: Record<string, any> = {};
+        if (updates.full_name) profilePatch.full_name = updates.full_name.trim();
+        if (updates.phone !== undefined) profilePatch.phone = updates.phone.trim();
+        await realSupabase.from('profiles').update(profilePatch).eq('id', staffId);
+      }
+    }
+
+    return updatedLocal;
   },
 
   async transferClass(studentId: string, toClassId: string, reason: string): Promise<void> {

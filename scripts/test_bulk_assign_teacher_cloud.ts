@@ -49,7 +49,9 @@ async function runRealDbBulkAssignTest() {
   console.log('==============================================================================\n');
 
   const createdIds: string[] = [];
+  const createdClassIds: string[] = [];
   let wsChannel: any = null;
+  let wsClassChannel: any = null;
   const watcherClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   try {
@@ -315,16 +317,131 @@ async function runRealDbBulkAssignTest() {
       'Nicknames & Cohort tags survived full assign/update/revert lifecycle',
       revertedTargets[0].nickname === 'Leo' && Boolean(revertedTargets[0].notes?.includes('[Cohort: PH-L6-0029]'))
     );
+
+    // --------------------------------------------------------------------------
+    // STEP 8: 2-Way Staff Directory <-> Class <-> Student Records Cloud Sync
+    // --------------------------------------------------------------------------
+    console.log('\n--- STEP 8: 2-Way Staff Directory <-> Class <-> Student Records Sync (Cloud DB) ---');
+
+    const syncClassName = `PH-SYNC-${suffix}`;
+    const tempClass = await StudentService.createClass({
+      branch_id: BRANCH_ID,
+      name: syncClassName,
+      level: 'Level 6',
+      schedule: 'Mon - Wed 17:30 - 19:00',
+    });
+    createdClassIds.push(tempClass.id);
+
+    // Move Student 1 into this temp class (with no individual HRT/Teacher override)
+    await StudentService.updateStudent(createdIds[0], {
+      current_class_id: tempClass.id,
+      assigned_hrt_id: undefined,
+      assigned_teacher_name: undefined,
+      notes: '[Nickname: Leo] Sync test student',
+    });
+
+    let wsClassUpdateEvents = 0;
+    await new Promise<void>((resolve) => {
+      wsClassChannel = watcherClient
+        .channel(`class-sync-rt-${suffix}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'classes' }, (payload) => {
+          if ((payload.new as any)?.id === tempClass.id) {
+            wsClassUpdateEvents++;
+          }
+        })
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') resolve();
+        });
+    });
+    await new Promise((r) => setTimeout(r, 1200));
+
+    // A) Assign via updateStaffDirectory (Branches & Class Directory -> Staff Edit)
+    const staffListBefore = await StudentService.getStaffList(BRANCH_ID);
+    const zandileStaff = staffListBefore.find((s) => s.full_name.includes('Zandile'));
+    const minhStaff = staffListBefore.find((s) => s.id === hrtMinh);
+    assert('Found Zandile & HRT Minh in live Staff Directory', Boolean(zandileStaff && minhStaff));
+
+    await StudentService.updateStaffDirectory(zandileStaff!.id, {
+      ...zandileStaff!,
+      assigned_classes: [...(zandileStaff!.assigned_classes || []), syncClassName],
+    });
+    await StudentService.updateStaffDirectory(minhStaff!.id, {
+      ...minhStaff!,
+      assigned_classes: [...(minhStaff!.assigned_classes || []), syncClassName],
+    });
+
+    await waitForCondition(() => wsClassUpdateEvents >= 2, 8000, 150);
+    assert(
+      'Watcher received Realtime UPDATE events on public.classes after Staff Directory edits',
+      wsClassUpdateEvents >= 2,
+      `Received ${wsClassUpdateEvents} class WebSocket events`
+    );
+
+    const studentsViaWatcher = await StudentService.getStudents(BRANCH_ID, cmWatchAuth.user!.id, false, true);
+    const s0Synced = studentsViaWatcher.find((s) => s.id === createdIds[0]);
+
+    assert(
+      'Student in synced class now shows Class Default Teacher = "Zandile Tanaka Hlomayi"',
+      s0Synced?.current_class?.main_teacher_name === 'Zandile Tanaka Hlomayi' &&
+        s0Synced?.effective_teacher_name === 'Zandile Tanaka Hlomayi (Class Default)'
+    );
+    assert(
+      'Student in synced class now shows Class Default HRT = "Minh"',
+      s0Synced?.current_class?.default_hrt_name === 'Minh' &&
+        s0Synced?.effective_hrt_name === 'Minh (Class Default)'
+    );
+    assert(
+      'Class schedule remains clean without exposing internal metadata tags',
+      s0Synced?.current_class?.schedule === 'Mon - Wed 17:30 - 19:00'
+    );
+
+    // B) Edit via updateClass (Classes & Teaching Teams -> Edit Class) and verify Staff Directory syncs
+    await StudentService.updateClass(tempClass.id, {
+      main_teacher_name: 'Leonid Formin',
+      default_hrt_id: hrtTram,
+      default_hrt_name: 'Trâm',
+    });
+
+    const staffListAfter = await StudentService.getStaffList(BRANCH_ID);
+    const zandileAfter = staffListAfter.find((s) => s.full_name.includes('Zandile'));
+    const leonidAfter = staffListAfter.find((s) => s.full_name.includes('Leonid'));
+    const tramAfter = staffListAfter.find((s) => s.id === hrtTram);
+
+    assert(
+      'Staff Directory automatically reflects class reassignment (removed from Zandile, added to Leonid & Tram)',
+      Boolean(
+        !zandileAfter?.assigned_classes.includes(syncClassName) &&
+          leonidAfter?.assigned_classes.includes(syncClassName) &&
+          tramAfter?.assigned_classes.includes(syncClassName)
+      )
+    );
+
+    const studentsAfterClassEdit = await StudentService.getStudents(BRANCH_ID, cmWatchAuth.user!.id, false, true);
+    const s0AfterClassEdit = studentsAfterClassEdit.find((s) => s.id === createdIds[0]);
+    assert(
+      'Student Records immediately updates Class Default to Leonid Formin & Trâm',
+      s0AfterClassEdit?.effective_teacher_name === 'Leonid Formin (Class Default)' &&
+        s0AfterClassEdit?.effective_hrt_name === 'Trâm (Class Default)'
+    );
   } finally {
-    // Clean up test students as Admin so Cloud DB stays 100% clean
+    // Clean up test students & temp classes as Admin so Cloud DB stays 100% clean
+    await realSupabase.auth.signInWithPassword({ email: 'admin@kapla.edu.vn', password: 'Kapla@2026' });
     if (createdIds.length > 0) {
-      await realSupabase.auth.signInWithPassword({ email: 'admin@kapla.edu.vn', password: 'Kapla@2026' });
       await realSupabase.from('students').delete().in('id', createdIds);
       console.log(`\n🧹 Cleaned up ${createdIds.length} temporary test students from Supabase Cloud DB.`);
+    }
+    if (createdClassIds.length > 0) {
+      await realSupabase.from('classes').delete().in('id', createdClassIds);
+      console.log(`🧹 Cleaned up ${createdClassIds.length} temporary test classes from Supabase Cloud DB.`);
     }
     if (wsChannel) {
       try {
         watcherClient.removeChannel(wsChannel);
+      } catch {}
+    }
+    if (wsClassChannel) {
+      try {
+        watcherClient.removeChannel(wsClassChannel);
       } catch {}
     }
   }

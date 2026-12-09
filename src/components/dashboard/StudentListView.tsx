@@ -507,7 +507,12 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('students', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubClasses = subscribeToTableChanges('classes', loadData);
+    return () => {
+      unsubStudents();
+      unsubClasses();
+    };
   }, [currentBranch?.id, profile?.id, isSysAdmin, isCM]);
 
   // Calculate tuition days remaining and badge
