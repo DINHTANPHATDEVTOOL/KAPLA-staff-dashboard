@@ -4268,8 +4268,26 @@ export const StudentService = {
           const mockStaff = MockStorageService.getStaffList(branchId);
           const map = new Map<string, StaffDirectoryItem>();
 
+          // Legacy mock alias emails that correspond to real active Supabase auth profiles
+          const activeRealEmails = new Set(
+            pData.filter((p: any) => p.status === 'active' && p.email).map((p: any) => p.email.toLowerCase())
+          );
+          const mockAliasToRealEmail: Record<string, string> = {
+            'wallis.jamie@kapla.edu.vn': 'ht.jamie@kapla.edu.vn',
+            'minh.trieu@kapla.edu.vn': 'hrt.minh@kapla.edu.vn',
+            'tram.huynh@kapla.edu.vn': 'hrt.tram@kapla.edu.vn',
+            'vy.le@kapla.edu.vn': 'hrt.vy@kapla.edu.vn',
+            'nhi.phuong@kapla.edu.vn': 'cm.nhi@kapla.edu.vn',
+          };
+
           for (const s of mockStaff) {
-            map.set(s.email.toLowerCase(), {
+            const lowerEmail = s.email.toLowerCase();
+            const mappedRealEmail = mockAliasToRealEmail[lowerEmail];
+            // Skip duplicate mock entry if the corresponding real Supabase profile is active
+            if (mappedRealEmail && activeRealEmails.has(mappedRealEmail)) {
+              continue;
+            }
+            map.set(lowerEmail, {
               ...s,
               assigned_classes: findAssignedClasses(s.id, s.full_name),
             });

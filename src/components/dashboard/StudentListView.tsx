@@ -1096,9 +1096,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       const skippedCount = previewStudents.length - studentsToImport.length;
       setActionMessage({
         type: 'success',
-        text: `Successfully imported ${payloads.length} new student(s) across ${uniqueClassNames.length} cohort(s)!${
-          skippedCount > 0 ? ` (${skippedCount} duplicate student(s) automatically skipped)` : ''
-        }`,
+        text: `Successfully imported ${payloads.length} new student(s) across ${uniqueClassNames.length} cohort(s)!${skippedCount > 0 ? ` (${skippedCount} duplicate student(s) automatically skipped)` : ''
+          }`,
       });
 
       setShowAddModal(false);
@@ -2025,7 +2024,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
               <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase tracking-wider">
                 <tr>
                   {canEditStudent && (
-                    <th className="py-3 px-3 text-center w-8">
+                    <th className="py-3 px-2 text-center w-8">
                       <input
                         type="checkbox"
                         checked={allVisibleSelected}
@@ -2040,19 +2039,19 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       />
                     </th>
                   )}
-                  <th className="py-3 px-3">Student ID & Name</th>
-                  <th className="py-3 px-3">Class & Level</th>
-                  <th className="py-3 px-3">Mobile & Activity (CRM)</th>
-                  <th className="py-3 px-3 bg-blue-50/50 text-[#043264]">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <ClipboardCheck className="w-3.5 h-3.5 text-[#043264]" />
-                      <span>Monthly Eval ({selectedMonth})</span>
+                  <th className="py-3 px-2.5">Student ID & Name</th>
+                  <th className="py-3 px-2.5">Class & Level</th>
+                  <th className="py-3 px-2.5">CRM Activity</th>
+                  <th className="py-3 px-2.5 bg-blue-50/50 text-[#043264]">
+                    <div className="flex items-center gap-1 font-bold">
+                      <ClipboardCheck className="w-3.5 h-3.5 text-[#043264] shrink-0" />
+                      <span>Eval ({selectedMonth})</span>
                     </div>
                   </th>
-                  <th className="py-3 px-3">Tuition Expiry</th>
-                  <th className="py-3 px-3">Assigned HRT</th>
-                  <th className="py-3 px-3">Assigned Teacher</th>
-                  <th className="py-3 px-3 text-right">Actions</th>
+                  <th className="py-3 px-2.5">Tuition Expiry</th>
+                  <th className="py-3 px-2.5">Assigned HRT</th>
+                  <th className="py-3 px-2.5">Assigned Teacher</th>
+                  <th className="py-3 px-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -2131,24 +2130,32 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                         )}
                       </td>
 
-                      {/* Mobile & CRM Activity (Image 1 style) */}
-                      <td className="py-3 px-3">
+                      {/* Mobile & CRM Activity */}
+                      <td className="py-3 px-2.5">
                         <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 font-mono text-slate-800 text-[11px]">
-                            <span className="p-1 rounded-md bg-blue-50 text-[#026fd7] hover:bg-blue-100 transition-colors cursor-pointer" title="Call parent">
-                              <PhoneCall className="w-3 h-3" />
-                            </span>
-                            <span className="p-1 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors cursor-pointer" title="Send SMS">
-                              <MessageSquare className="w-3 h-3" />
-                            </span>
-                            <span className="font-semibold">{student.parent_phone}</span>
-                            <span className="text-[10px] text-slate-400 font-sans font-normal truncate max-w-[100px]">
-                              ({tDb(student.parent_name)})
-                            </span>
-                          </div>
+                          {(student.parent_phone?.trim() || student.parent_name?.trim()) && (
+                            <div className="flex items-center gap-1.5 font-mono text-slate-800 text-[11px]">
+                              {student.parent_phone?.trim() && (
+                                <>
+                                  <span className="p-1 rounded-md bg-blue-50 text-[#026fd7] hover:bg-blue-100 transition-colors cursor-pointer" title="Call parent">
+                                    <PhoneCall className="w-3 h-3" />
+                                  </span>
+                                  <span className="p-1 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors cursor-pointer" title="Send SMS">
+                                    <MessageSquare className="w-3 h-3" />
+                                  </span>
+                                  <span className="font-semibold">{student.parent_phone}</span>
+                                </>
+                              )}
+                              {student.parent_name?.trim() && (
+                                <span className="text-[10px] text-slate-400 font-sans font-normal truncate max-w-[100px]">
+                                  ({tDb(student.parent_name)})
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {activity ? (
-                            <div className="text-[10px] text-slate-600 bg-slate-50 border border-slate-200/70 rounded-md px-2 py-1 flex items-start gap-1.5 max-w-xs">
+                            <div className="text-[10px] text-slate-600 bg-slate-50 border border-slate-200/70 rounded-md px-2 py-1 flex items-start gap-1.5 max-w-[190px]">
                               <span className="font-semibold text-sky-700 shrink-0">[{activity.type}]:</span>
                               <span className="truncate" title={activity.summary}>{activity.summary}</span>
                             </div>
@@ -2259,18 +2266,18 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       <td className="py-3 px-3 text-right">
                         <div className="inline-flex items-center gap-1">
                           {canTransferClass && (
-                              <button
-                                type="button"
-                                title="Transfer student class (Admin & CM Only)"
-                                onClick={() => {
-                                  setSelectedStudentForTransfer(student);
-                                  setTransferClassId('');
-                                  setTransferReason('');
-                                }}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-[#043264] hover:bg-blue-50 transition-colors"
-                              >
-                                <ArrowRightLeft className="w-4 h-4" />
-                              </button>
+                            <button
+                              type="button"
+                              title="Transfer student class (Admin & CM Only)"
+                              onClick={() => {
+                                setSelectedStudentForTransfer(student);
+                                setTransferClassId('');
+                                setTransferReason('');
+                              }}
+                              className="p-1.5 rounded-lg text-slate-600 hover:text-[#043264] hover:bg-blue-50 transition-colors"
+                            >
+                              <ArrowRightLeft className="w-4 h-4" />
+                            </button>
                           )}
 
                           {canEditStudent && (
@@ -2549,9 +2556,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
           <div
-            className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto transition-all ${
-              addModalTab === 'bulk' ? 'max-w-4xl' : 'max-w-lg'
-            }`}
+            className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-xl border border-slate-200 max-h-[92vh] overflow-y-auto transition-all ${addModalTab === 'bulk' ? 'max-w-4xl' : 'max-w-lg'
+              }`}
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2579,11 +2585,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
               <button
                 type="button"
                 onClick={() => setAddModalTab('single')}
-                className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${
-                  addModalTab === 'single'
-                    ? 'border-[#026fd7] text-[#026fd7]'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
+                className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${addModalTab === 'single'
+                  ? 'border-[#026fd7] text-[#026fd7]'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
               >
                 <User className="w-4 h-4" />
                 <span>{'Single Student Record'}</span>
@@ -2591,11 +2596,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
               <button
                 type="button"
                 onClick={() => setAddModalTab('bulk')}
-                className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${
-                  addModalTab === 'bulk'
-                    ? 'border-[#026fd7] text-[#026fd7]'
-                    : 'border-transparent text-slate-500 hover:text-slate-700'
-                }`}
+                className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer ${addModalTab === 'bulk'
+                  ? 'border-[#026fd7] text-[#026fd7]'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>{'Import from DotB Sheet'}</span>
@@ -2635,11 +2639,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       value={newStudent.full_name}
                       onChange={(e) => setNewStudent({ ...newStudent, full_name: e.target.value })}
                       placeholder="E.g., Alexander William"
-                      className={`w-full px-3.5 py-2 text-xs rounded-xl border bg-white focus:outline-none focus:border-[#026fd7] focus:ring-1 focus:ring-[#026fd7] ${
-                        singleStudentDuplicate
-                          ? 'border-amber-400 ring-1 ring-amber-200'
-                          : 'border-slate-300'
-                      }`}
+                      className={`w-full px-3.5 py-2 text-xs rounded-xl border bg-white focus:outline-none focus:border-[#026fd7] focus:ring-1 focus:ring-[#026fd7] ${singleStudentDuplicate
+                        ? 'border-amber-400 ring-1 ring-amber-200'
+                        : 'border-slate-300'
+                        }`}
                     />
                     {singleStudentDuplicate && (
                       <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2 shadow-2xs">
@@ -2813,11 +2816,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                   <button
                     type="submit"
                     disabled={submitting || Boolean(singleStudentDuplicate)}
-                    className={`px-5 py-2 text-xs font-semibold text-white rounded-xl transition-all shadow-sm cursor-pointer ${
-                      singleStudentDuplicate
-                        ? 'bg-amber-600 hover:bg-amber-700 cursor-not-allowed opacity-80'
-                        : 'bg-[#026fd7] hover:bg-[#025cb3]'
-                    }`}
+                    className={`px-5 py-2 text-xs font-semibold text-white rounded-xl transition-all shadow-sm cursor-pointer ${singleStudentDuplicate
+                      ? 'bg-amber-600 hover:bg-amber-700 cursor-not-allowed opacity-80'
+                      : 'bg-[#026fd7] hover:bg-[#025cb3]'
+                      }`}
                   >
                     {singleStudentDuplicate ? (
                       <span className="flex items-center gap-1.5">
@@ -3046,11 +3048,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                             {previewStudents.slice(0, 50).map((item, idx) => (
                               <tr
                                 key={item.id}
-                                className={`transition-colors ${
-                                  item.is_duplicate
-                                    ? 'bg-amber-50/40 hover:bg-amber-50/70 text-slate-600'
-                                    : 'hover:bg-slate-50/60'
-                                }`}
+                                className={`transition-colors ${item.is_duplicate
+                                  ? 'bg-amber-50/40 hover:bg-amber-50/70 text-slate-600'
+                                  : 'hover:bg-slate-50/60'
+                                  }`}
                               >
                                 <td className="py-2 px-2.5 text-center text-slate-400 font-mono">
                                   {idx + 1}
@@ -3165,8 +3166,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                                 {bulkImporting
                                   ? 'Importing...'
                                   : importableCount === 0
-                                  ? '0 New Students (All Duplicates Skipped)'
-                                  : `Import ${importableCount} New Students into KAPLA`}
+                                    ? '0 New Students (All Duplicates Skipped)'
+                                    : `Import ${importableCount} New Students into KAPLA`}
                               </span>
                             </button>
                           </div>
