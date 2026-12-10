@@ -36,6 +36,7 @@ async function runCrossPageSyncTest() {
     RenewalService,
     FeedbackService,
     AssessmentService,
+    InterventionService,
   } = await import('../src/lib/supabase');
 
   if (!realSupabase) {
@@ -50,6 +51,8 @@ async function runCrossPageSyncTest() {
   const createdTaskIds: string[] = [];
   const createdFeedbackIds: string[] = [];
   const createdAssessmentIds: string[] = [];
+  const createdInterventionIds: string[] = [];
+  let createdCloudStaffEmail = '';
 
   try {
     // Sign in as Admin to set up temp student
@@ -241,11 +244,102 @@ async function runCrossPageSyncTest() {
       'CM Nhi immediately sees Parent Feedback resolved by HRT Minh',
       cmFeedbacks.find((f) => f.id === fb.id)?.status === 'resolved'
     );
+
+    // --------------------------------------------------------------------------
+    // TEST 5: Cloud Staff Directory (Zero localStorage) + Assign New Staff to Feedback & Intervention
+    // --------------------------------------------------------------------------
+    console.log('\n--- TEST 5: Cloud Staff Directory (Zero localStorage) & Non-Profile Staff Assignment ---');
+    createdCloudStaffEmail = `sarah.test.${Date.now().toString().slice(-4)}@kapla.edu.vn`;
+    const newStaff = await StudentService.createStaff({
+      full_name: 'Sarah Jenkins (Cloud Test)',
+      email: createdCloudStaffEmail,
+      role: 'Main Teacher',
+      phone: '0909888777',
+      branch_id: BRANCH_ID,
+      assigned_classes: [],
+    });
+    assert('CM Nhi created brand-new staff in Supabase Cloud DB', !!newStaff.id);
+
+    // Clear localStorage to simulate a completely different computer / browser!
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+
+    const staffFromOtherMachine = await StudentService.getStaffList(BRANCH_ID);
+    const foundNewStaff = staffFromOtherMachine.find((s) => s.email.toLowerCase() === createdCloudStaffEmail.toLowerCase());
+    assert(
+      'Other account (HRT Minh, fresh empty localStorage) sees newly added staff from Cloud DB',
+      Boolean(foundNewStaff && foundNewStaff.full_name === 'Sarah Jenkins (Cloud Test)')
+    );
+
+    // Assign newly added non-profile staff to Parent Feedback (must NOT throw FK error!)
+    await realSupabase.auth.signInWithPassword({ email: 'cm.nhi@kapla.edu.vn', password: 'Kapla@2026' });
+    const fbNonProfile = await FeedbackService.createFeedback({
+      student_id: testStudentId,
+      branch_id: BRANCH_ID,
+      parent_name: 'Parent',
+      parent_phone: 'N/A',
+      feedback_type: 'inquiry',
+      channel: 'phone',
+      content: 'Parent asked about speaking homework with Ms. Sarah',
+      assigned_staff_id: newStaff.id,
+      assigned_staff_name: newStaff.full_name,
+      due_date: '2026-12-23',
+      status: 'open',
+    });
+    createdFeedbackIds.push(fbNonProfile.id);
+
+    // Clear localStorage and verify from HRT Minh account
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+    const fbReadBack = (await FeedbackService.getFeedbacks(BRANCH_ID)).find((f) => f.id === fbNonProfile.id);
+    assert(
+      'Feedback assigned to newly added staff persists in Cloud DB with clean content & exact staff name',
+      Boolean(
+        fbReadBack &&
+          fbReadBack.assigned_staff_name === 'Sarah Jenkins (Cloud Test)' &&
+          fbReadBack.content === 'Parent asked about speaking homework with Ms. Sarah'
+      )
+    );
+
+    // Assign newly added non-profile staff to Academic Intervention (must NOT throw FK error!)
+    await realSupabase.auth.signInWithPassword({ email: 'ht.jamie@kapla.edu.vn', password: 'Kapla@2026' });
+    const intervNonProfile = await InterventionService.createIntervention({
+      student_id: testStudentId,
+      class_id: classes![1].id,
+      branch_id: BRANCH_ID,
+      issue_description: 'Needs extra pronunciation drills',
+      action_plan: '20-minute phonics drill every Tuesday',
+      assigned_staff_id: newStaff.id,
+      assigned_staff_name: newStaff.full_name,
+      due_date: '2026-12-28',
+      created_by: htJamieId,
+    });
+    createdInterventionIds.push(intervNonProfile.id);
+
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'cm.nhi@kapla.edu.vn', password: 'Kapla@2026' });
+    const intervReadBack = (await InterventionService.getInterventions(BRANCH_ID)).find(
+      (i) => i.id === intervNonProfile.id
+    );
+    assert(
+      'Intervention assigned to newly added staff persists in Cloud DB with clean action_plan & exact staff name',
+      Boolean(
+        intervReadBack &&
+          intervReadBack.assigned_staff_name === 'Sarah Jenkins (Cloud Test)' &&
+          intervReadBack.action_plan === '20-minute phonics drill every Tuesday'
+      )
+    );
   } finally {
     await realSupabase.auth.signInWithPassword({ email: 'admin@kapla.edu.vn', password: 'Kapla@2026' });
     if (createdTaskIds.length > 0) await realSupabase.from('student_tasks').delete().in('id', createdTaskIds);
     if (createdFeedbackIds.length > 0) await realSupabase.from('parent_feedbacks').delete().in('id', createdFeedbackIds);
     if (createdAssessmentIds.length > 0) await realSupabase.from('student_assessments').delete().in('id', createdAssessmentIds);
+    if (createdInterventionIds.length > 0) await realSupabase.from('interventions').delete().in('id', createdInterventionIds);
+    if (createdCloudStaffEmail) {
+      const existingCloud = await StudentService._loadCloudDirectoryStaff(BRANCH_ID);
+      const cleaned = existingCloud.filter((s) => s.email.toLowerCase() !== createdCloudStaffEmail.toLowerCase());
+      await StudentService._saveCloudDirectoryStaff(BRANCH_ID, cleaned);
+    }
     if (testStudentId) {
       await realSupabase.from('renewal_tracking').delete().eq('student_id', testStudentId);
       await realSupabase.from('students').delete().eq('id', testStudentId);

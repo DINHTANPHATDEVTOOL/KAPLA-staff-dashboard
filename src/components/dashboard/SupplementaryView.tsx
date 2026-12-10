@@ -23,8 +23,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { SupplementarySession, SessionStatus, AttendanceStatus, ClassRoom, UserProfile, Student } from '../../types';
-import { SupplementaryService, StudentService, realSupabase, MockStorageService, subscribeToTableChanges } from '../../lib/supabase';
+import { SupplementarySession, SessionStatus, AttendanceStatus, ClassRoom, StaffDirectoryItem, Student } from '../../types';
+import { SupplementaryService, StudentService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const SupplementaryView: React.FC = () => {
   const { currentBranch, profile, activeRole } = useAuth();
@@ -44,7 +44,7 @@ export const SupplementaryView: React.FC = () => {
   }), [language]);
   const [sessions, setSessions] = useState<SupplementarySession[]>([]);
   const [classes, setClasses] = useState<ClassRoom[]>([]);
-  const [teachers, setTeachers] = useState<UserProfile[]>([]);
+  const [teachers, setTeachers] = useState<StaffDirectoryItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -74,27 +74,16 @@ export const SupplementaryView: React.FC = () => {
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [sData, stData, clsData] = await Promise.all([
+      const [sData, stData, clsData, staffData] = await Promise.all([
         SupplementaryService.getSessions(branchId),
         StudentService.getStudents(branchId),
         StudentService.getClasses(branchId),
+        StudentService.getStaffList(branchId),
       ]);
       setSessions(sData);
       setStudents(stData);
       setClasses(clsData);
-
-      if (realSupabase) {
-        const { data: mData } = await realSupabase
-          .from('branch_memberships')
-          .select('user_id, role, profile:profiles(*)')
-          .eq('status', 'active');
-        if (mData) {
-          const tList = mData.map((m: any) => m.profile).filter(Boolean);
-          setTeachers(tList);
-        }
-      } else {
-        setTeachers(MockStorageService.getProfiles());
-      }
+      setTeachers(staffData.filter((s) => s.status === 'active').sort((a, b) => a.full_name.localeCompare(b.full_name)));
     } catch (err: any) {
       console.error('Error loading supplementary data:', err);
     } finally {
@@ -107,10 +96,14 @@ export const SupplementaryView: React.FC = () => {
     const unsubSessions = subscribeToTableChanges('supplementary_sessions', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     return () => {
       unsubSessions();
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
+      unsubMemberships();
     };
   }, [currentBranch?.id]);
 
@@ -124,6 +117,7 @@ export const SupplementaryView: React.FC = () => {
     setSubmitting(true);
     setMessage(null);
     try {
+      const selectedTeacher = teachers.find((t) => t.id === newSession.teacher_id);
       await SupplementaryService.createSession({
         branch_id: currentBranch?.id || '',
         class_id: newSession.class_id || undefined,
@@ -132,6 +126,7 @@ export const SupplementaryView: React.FC = () => {
         start_time: newSession.start_time,
         end_time: newSession.end_time,
         teacher_id: newSession.teacher_id || profile?.id,
+        teacher_name: selectedTeacher?.full_name || profile?.full_name,
         room: newSession.room,
         topic: newSession.topic.trim(),
         target_objective: newSession.target_objective.trim(),
@@ -511,7 +506,7 @@ export const SupplementaryView: React.FC = () => {
                     <option value="">{'-- Select Teacher --'}</option>
                     {teachers.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.full_name}
+                        {t.full_name} ({t.role})
                       </option>
                     ))}
                   </select>

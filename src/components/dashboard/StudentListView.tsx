@@ -510,6 +510,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     loadData();
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     const unsubAssessments = subscribeToTableChanges('student_assessments', loadData);
     const unsubInterventions = subscribeToTableChanges('interventions', loadData);
     const unsubFeedbacks = subscribeToTableChanges('parent_feedbacks', loadData);
@@ -517,6 +519,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     return () => {
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
+      unsubMemberships();
       unsubAssessments();
       unsubInterventions();
       unsubFeedbacks();

@@ -33,9 +33,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { ParentFeedback, FeedbackType, FeedbackChannel, FeedbackStatus, Student, UserProfile, DashboardNavSection } from '../../types';
-import { FeedbackService, StudentService, realSupabase, MockStorageService, subscribeToTableChanges, EmailNotificationService } from '../../lib/supabase';
+import { ParentFeedback, FeedbackType, FeedbackChannel, FeedbackStatus, Student, ClassRoom, StaffDirectoryItem, DashboardNavSection } from '../../types';
+import { FeedbackService, StudentService, subscribeToTableChanges, EmailNotificationService } from '../../lib/supabase';
 import { StudentProfileModal } from './StudentProfileModal';
+import { StudentSelector } from './StudentSelector';
 
 interface FeedbackViewProps {
   onNavigate?: (section: DashboardNavSection) => void;
@@ -76,7 +77,8 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
   }), [language]);
   const [feedbacks, setFeedbacks] = useState<ParentFeedback[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [staffs, setStaffs] = useState<UserProfile[]>([]);
+  const [classes, setClasses] = useState<ClassRoom[]>([]);
+  const [staffs, setStaffs] = useState<StaffDirectoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -160,26 +162,16 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [fData, sData] = await Promise.all([
+      const [fData, sData, clsData, staffDir] = await Promise.all([
         FeedbackService.getFeedbacks(branchId),
         StudentService.getStudents(branchId),
+        StudentService.getClasses(branchId),
+        StudentService.getStaffList(branchId),
       ]);
       setFeedbacks(fData);
       setStudents(sData);
-
-      // Load branch staffs
-      if (realSupabase) {
-        const { data: mData } = await realSupabase
-          .from('branch_memberships')
-          .select('user_id, role, profile:profiles(*)')
-          .eq('status', 'active');
-        if (mData) {
-          const staffList = mData.map((m: any) => m.profile).filter(Boolean);
-          setStaffs(staffList);
-        }
-      } else {
-        setStaffs(MockStorageService.getProfiles());
-      }
+      setClasses(clsData);
+      setStaffs(staffDir.filter((st) => st.status === 'active').sort((a, b) => a.full_name.localeCompare(b.full_name)));
     } catch (err: any) {
       console.error('Error loading feedback data:', err);
     } finally {
@@ -192,10 +184,14 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
     const unsubFeedbacks = subscribeToTableChanges('parent_feedbacks', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     return () => {
       unsubFeedbacks();
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
+      unsubMemberships();
     };
   }, [currentBranch?.id]);
 
@@ -993,48 +989,38 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateFeedback} className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {'Select Student *'}
-                </label>
-                <select
-                  value={newFeedback.student_id}
-                  onChange={(e) => handleStudentSelect(e.target.value)}
-                  required
-                  className="w-full text-sm border border-slate-200 rounded-lg p-2.5 bg-white focus:outline-none focus:border-[#043264]"
-                >
-                  <option value="">{'-- Select student --'}</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.student_code} - {s.full_name} ({s.current_class?.name || ('Unassigned')})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <form onSubmit={handleCreateFeedback} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+              <StudentSelector
+                students={students}
+                classes={classes}
+                value={newFeedback.student_id}
+                onChange={handleStudentSelect}
+                label="Select Student"
+                required
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {'Parent Full Name'}
+                    {'Parent Full Name (Optional)'}
                   </label>
                   <input
                     type="text"
                     value={newFeedback.parent_name}
                     onChange={(e) => setNewFeedback({ ...newFeedback, parent_name: e.target.value })}
-                    required
+                    placeholder="Optional"
                     className="w-full text-sm border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-[#043264]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {'Phone Number'}
+                    {'Phone Number (Optional)'}
                   </label>
                   <input
                     type="text"
                     value={newFeedback.parent_phone}
                     onChange={(e) => setNewFeedback({ ...newFeedback, parent_phone: e.target.value })}
-                    required
+                    placeholder="Optional"
                     className="w-full text-sm border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-[#043264]"
                   />
                 </div>
@@ -1104,7 +1090,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
                     <option value="">{'-- Select staff --'}</option>
                     {staffs.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.full_name}
+                        {s.full_name} ({s.role})
                       </option>
                     ))}
                   </select>

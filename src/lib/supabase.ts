@@ -3749,6 +3749,30 @@ function applyTeacherToNotes(
   return combined || null;
 }
 
+const CLOUD_STAFF_PREFIX = '__STAFF__';
+const DEFAULT_PHAM_HUNG_BRANCH_ID = 'a0000000-0000-0000-0000-000000000001';
+
+function extractAssignedStaffFromText(text?: string | null): { cleanText: string; staffName?: string } {
+  if (!text) return { cleanText: '' };
+  const match = text.match(/\[AssignedStaff:\s*([^\]]+)\]/i);
+  const cleanText = text
+    .replace(/\[AssignedStaff:\s*[^\]]+\]/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return {
+    cleanText,
+    staffName: match ? match[1].trim() : undefined,
+  };
+}
+
+function applyAssignedStaffToText(text: string | null | undefined, staffName?: string | null): string {
+  const { cleanText } = extractAssignedStaffFromText(text);
+  if (staffName && staffName.trim()) {
+    return `[AssignedStaff: ${staffName.trim()}] ${cleanText}`.trim();
+  }
+  return cleanText;
+}
+
 function extractClassStaffFromSchedule(schedule?: string | null): {
   cleanSchedule: string;
   mainTeacherName?: string;
@@ -4230,16 +4254,113 @@ export const StudentService = {
     return MockStorageService.updateClass(classId, updates as any);
   },
 
+  async _loadCloudDirectoryStaff(branchId?: string): Promise<StaffDirectoryItem[]> {
+    if (!realSupabase) return [];
+    try {
+      let q = realSupabase
+        .from('classes')
+        .select('id, branch_id, name, schedule')
+        .like('name', `${CLOUD_STAFF_PREFIX}%`)
+        .eq('status', 'inactive');
+      if (branchId) q = q.eq('branch_id', branchId);
+      const { data, error } = await q;
+      if (error || !data || data.length === 0) return [];
+      const items: StaffDirectoryItem[] = [];
+      for (const row of data) {
+        if (!row.schedule || !row.name?.startsWith(CLOUD_STAFF_PREFIX)) continue;
+        const emailFromRow = String(row.name).slice(CLOUD_STAFF_PREFIX.length);
+        try {
+          const s = JSON.parse(row.schedule);
+          if (s && s.n && emailFromRow) {
+            const staffId = String(s.i || row.id);
+            items.push({
+              id: staffId,
+              user_id: staffId,
+              full_name: String(s.n),
+              role: (s.r as StaffRole) || 'Main Teacher',
+              email: emailFromRow,
+              phone: s.p ? String(s.p) : '',
+              assigned_classes: [],
+              status: 'active',
+            });
+          }
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  },
+
+  async _saveCloudDirectoryStaff(branchId: string, staffList: StaffDirectoryItem[]): Promise<void> {
+    if (!realSupabase) return;
+    const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+
+    const { data: existingRows } = await realSupabase
+      .from('classes')
+      .select('id, name')
+      .eq('branch_id', targetBranch)
+      .like('name', `${CLOUD_STAFF_PREFIX}%`)
+      .eq('status', 'inactive');
+
+    const existingByName = new Map<string, string>();
+    (existingRows || []).forEach((r: any) => {
+      if (r.name && r.id) existingByName.set(r.name, r.id);
+    });
+
+    const desiredNames = new Set<string>();
+    for (const s of staffList) {
+      if (s.status && s.status !== 'active') continue;
+      const rowName = `${CLOUD_STAFF_PREFIX}${s.email.trim().toLowerCase()}`.slice(0, 100);
+      desiredNames.add(rowName);
+      const compactSchedule = JSON.stringify({
+        i: s.id,
+        n: s.full_name.slice(0, 65),
+        r: s.role,
+        p: (s.phone || '').slice(0, 20),
+      });
+
+      const existingId = existingByName.get(rowName);
+      if (existingId) {
+        const { error } = await realSupabase
+          .from('classes')
+          .update({ schedule: compactSchedule, updated_at: new Date().toISOString() })
+          .eq('id', existingId);
+        if (error) throw error;
+      } else {
+        const { error } = await realSupabase.from('classes').insert({
+          branch_id: targetBranch,
+          name: rowName,
+          level: 'SYSTEM_STAFF_META',
+          status: 'inactive',
+          schedule: compactSchedule,
+        });
+        if (error) throw error;
+      }
+    }
+
+    // Remove any deleted cloud staff rows for this branch
+    const idsToDelete = (existingRows || [])
+      .filter((r: any) => !desiredNames.has(r.name))
+      .map((r: any) => r.id);
+    if (idsToDelete.length > 0) {
+      await realSupabase.from('classes').delete().in('id', idsToDelete);
+    }
+  },
+
   async getStaffList(branchId?: string): Promise<StaffDirectoryItem[]> {
     if (realSupabase) {
       try {
         let cq = realSupabase.from('classes').select('*').eq('status', 'active');
         if (branchId) cq = cq.eq('branch_id', branchId);
 
-        const [{ data: pData }, { data: mData }, { data: cData }] = await Promise.all([
+        const [{ data: pData }, { data: mData }, { data: cData }, cloudDirStaff] = await Promise.all([
           realSupabase.from('profiles').select('*'),
           realSupabase.from('branch_memberships').select('*'),
           cq,
+          this._loadCloudDirectoryStaff(branchId),
         ]);
 
         if (pData && pData.length > 0) {
@@ -4265,10 +4386,9 @@ export const StudentService = {
               .map((c: any) => c.name);
           };
 
-          const mockStaff = MockStorageService.getStaffList(branchId);
           const map = new Map<string, StaffDirectoryItem>();
 
-          // Legacy mock alias emails that correspond to real active Supabase auth profiles
+          // Legacy alias emails that correspond to real active Supabase auth profiles
           const activeRealEmails = new Set(
             pData.filter((p: any) => p.status === 'active' && p.email).map((p: any) => p.email.toLowerCase())
           );
@@ -4280,23 +4400,41 @@ export const StudentService = {
             'nhi.phuong@kapla.edu.vn': 'cm.nhi@kapla.edu.vn',
           };
 
-          for (const s of mockStaff) {
-            const lowerEmail = s.email.toLowerCase();
+          // 1. Baseline campus teachers (from static DEFAULT_PROFILES, NOT browser localStorage!)
+          for (const p of DEFAULT_PROFILES) {
+            if (p.status !== 'active') continue;
+            const lowerEmail = p.email.toLowerCase();
             const mappedRealEmail = mockAliasToRealEmail[lowerEmail];
-            // Skip duplicate mock entry if the corresponding real Supabase profile is active
-            if (mappedRealEmail && activeRealEmails.has(mappedRealEmail)) {
-              continue;
-            }
+            if (mappedRealEmail && activeRealEmails.has(mappedRealEmail)) continue;
+            if (activeRealEmails.has(lowerEmail)) continue;
+            const mem = DEFAULT_MEMBERSHIPS.find((m) => m.user_id === p.id);
             map.set(lowerEmail, {
-              ...s,
-              assigned_classes: findAssignedClasses(s.id, s.full_name),
+              id: p.id,
+              user_id: p.id,
+              full_name: p.full_name,
+              role: (mem?.role as StaffRole) || 'Main Teacher',
+              email: p.email,
+              phone: p.phone || '',
+              assigned_classes: findAssignedClasses(p.id, p.full_name),
+              status: 'active',
             });
           }
 
+          // 2. Cloud-persisted Staff Directory entries (created/edited via Branches & Classes on Supabase Cloud)
+          for (const cs of cloudDirStaff) {
+            if (cs.status !== 'active') continue;
+            const lowerEmail = cs.email.toLowerCase();
+            map.set(lowerEmail, {
+              ...cs,
+              assigned_classes: findAssignedClasses(cs.id, cs.full_name),
+            });
+          }
+
+          // 3. Authoritative active Supabase auth profiles + branch_memberships
           for (const p of pData) {
             if (p.status !== 'active') continue;
             const mem = (mData || []).find((m: any) => m.user_id === p.id && (!branchId || m.branch_id === branchId));
-            const role = mem?.role || (p.system_role === 'system_admin' ? 'System Administrator' : 'HRT');
+            const role = mem?.role || (p.system_role === 'system_admin' ? 'CM' : 'HRT');
             const existing = map.get(p.email.toLowerCase());
             const displayName = p.full_name || existing?.full_name || 'Staff Member';
 
@@ -4311,6 +4449,7 @@ export const StudentService = {
               status: p.status || 'active',
             });
           }
+
           return Array.from(map.values());
         }
       } catch (err) {
@@ -4418,17 +4557,47 @@ export const StudentService = {
     branch_id?: string;
     assigned_classes?: string[];
   }): Promise<StaffDirectoryItem> {
-    const created = MockStorageService.createStaff(payload);
-    if (realSupabase && payload.assigned_classes && payload.assigned_classes.length > 0) {
-      await this._syncStaffClassAssignmentsToCloud({
-        staffId: created.id,
-        fullName: payload.full_name.trim(),
-        email: payload.email.trim(),
+    if (realSupabase) {
+      const targetBranch = payload.branch_id || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      const existingCloud = await this._loadCloudDirectoryStaff(targetBranch);
+      const lowerEmail = payload.email.trim().toLowerCase();
+      if (existingCloud.some((s) => s.email.toLowerCase() === lowerEmail)) {
+        throw new Error(`Staff member with email "${payload.email.trim()}" already exists in the directory.`);
+      }
+
+      const generatedId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+              const r = (Math.random() * 16) | 0;
+              return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+            });
+
+      const newStaff: StaffDirectoryItem = {
+        id: generatedId,
+        user_id: generatedId,
+        full_name: payload.full_name.trim(),
         role: payload.role,
-        assignedClasses: payload.assigned_classes,
-      });
+        email: payload.email.trim(),
+        phone: payload.phone?.trim() || '',
+        assigned_classes: payload.assigned_classes || [],
+        status: 'active',
+      };
+
+      await this._saveCloudDirectoryStaff(targetBranch, [...existingCloud, newStaff]);
+
+      if (payload.assigned_classes && payload.assigned_classes.length > 0) {
+        await this._syncStaffClassAssignmentsToCloud({
+          staffId: newStaff.id,
+          fullName: newStaff.full_name,
+          email: newStaff.email,
+          role: newStaff.role,
+          assignedClasses: payload.assigned_classes,
+        });
+      }
+      return newStaff;
     }
-    return created;
+    return MockStorageService.createStaff(payload);
   },
 
   async updateStaffDirectory(
@@ -4438,50 +4607,77 @@ export const StudentService = {
       email?: string;
       role?: StaffRole;
       phone?: string;
+      branch_id?: string;
       assigned_classes?: string[];
     }
   ): Promise<StaffDirectoryItem> {
-    // Capture previous name before local update if available
-    const prevLocal = MockStorageService.getStaffList().find(
-      (s) => s.id === staffId || (updates.email && s.email.toLowerCase() === updates.email.toLowerCase())
-    );
-    let updatedLocal: StaffDirectoryItem;
-    try {
-      updatedLocal = MockStorageService.updateStaffDirectory(staffId, updates);
-    } catch {
-      // Staff may exist only in Supabase profiles (not in mock localStorage)
-      updatedLocal = {
-        id: staffId,
-        user_id: staffId,
-        full_name: updates.full_name || 'Staff Member',
-        email: updates.email || '',
-        role: updates.role || 'Main Teacher',
-        phone: updates.phone || '',
-        assigned_classes: updates.assigned_classes || [],
-        status: 'active',
-      };
-    }
-
     if (realSupabase) {
+      const targetBranch = updates.branch_id || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      const allCurrent = await this.getStaffList(targetBranch);
+      const prevStaff = allCurrent.find(
+        (s) => s.id === staffId || (updates.email && s.email.toLowerCase() === updates.email.toLowerCase())
+      );
+
+      const nextStaff: StaffDirectoryItem = {
+        id: prevStaff?.id || staffId,
+        user_id: prevStaff?.user_id || staffId,
+        full_name: updates.full_name?.trim() || prevStaff?.full_name || 'Staff Member',
+        email: updates.email?.trim() || prevStaff?.email || '',
+        role: updates.role || prevStaff?.role || 'Main Teacher',
+        phone: updates.phone !== undefined ? updates.phone.trim() : prevStaff?.phone || '',
+        assigned_classes: updates.assigned_classes ?? prevStaff?.assigned_classes ?? [],
+        status: prevStaff?.status || 'active',
+      };
+
+      // Check if this staff member has a real Supabase auth profile
+      const { data: realProfile } = sanitizeUUID(nextStaff.id)
+        ? await realSupabase.from('profiles').select('id').eq('id', nextStaff.id).maybeSingle()
+        : { data: null };
+
+      if (realProfile?.id) {
+        if (updates.full_name || updates.phone !== undefined) {
+          const profilePatch: Record<string, any> = {};
+          if (updates.full_name) profilePatch.full_name = nextStaff.full_name;
+          if (updates.phone !== undefined) profilePatch.phone = nextStaff.phone;
+          await realSupabase.from('profiles').update(profilePatch).eq('id', realProfile.id);
+        }
+        if (updates.role) {
+          await realSupabase
+            .from('branch_memberships')
+            .update({ role: updates.role, updated_at: new Date().toISOString() })
+            .eq('user_id', realProfile.id);
+        }
+      } else {
+        // Persist non-profile Staff Directory entry in Supabase Cloud DB
+        const existingCloud = await this._loadCloudDirectoryStaff(targetBranch);
+        const idx = existingCloud.findIndex(
+          (s) =>
+            s.id === nextStaff.id ||
+            (prevStaff?.email && s.email.toLowerCase() === prevStaff.email.toLowerCase()) ||
+            (nextStaff.email && s.email.toLowerCase() === nextStaff.email.toLowerCase())
+        );
+        const updatedCloud =
+          idx !== -1
+            ? existingCloud.map((s, i) => (i === idx ? nextStaff : s))
+            : [...existingCloud, nextStaff];
+        await this._saveCloudDirectoryStaff(targetBranch, updatedCloud);
+      }
+
       if (updates.assigned_classes !== undefined) {
         await this._syncStaffClassAssignmentsToCloud({
-          staffId,
-          fullName: updates.full_name?.trim() || updatedLocal.full_name,
-          previousFullName: prevLocal?.full_name,
-          email: updates.email?.trim() || updatedLocal.email,
-          role: updates.role || updatedLocal.role,
+          staffId: nextStaff.id,
+          fullName: nextStaff.full_name,
+          previousFullName: prevStaff?.full_name,
+          email: nextStaff.email,
+          role: nextStaff.role,
           assignedClasses: updates.assigned_classes,
         });
       }
-      if (sanitizeUUID(staffId) && (updates.full_name || updates.phone !== undefined)) {
-        const profilePatch: Record<string, any> = {};
-        if (updates.full_name) profilePatch.full_name = updates.full_name.trim();
-        if (updates.phone !== undefined) profilePatch.phone = updates.phone.trim();
-        await realSupabase.from('profiles').update(profilePatch).eq('id', staffId);
-      }
+
+      return nextStaff;
     }
 
-    return updatedLocal;
+    return MockStorageService.updateStaffDirectory(staffId, updates);
   },
 
   async transferClass(studentId: string, toClassId: string, reason: string): Promise<void> {
@@ -5037,11 +5233,15 @@ export const InterventionService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((i: any) => ({
-          ...i,
-          assigned_staff_name: i.assigned_staff?.full_name || 'Unassigned',
-          verified_by_name: i.verifier?.full_name,
-        }));
+        return data.map((i: any) => {
+          const parsedStaff = extractAssignedStaffFromText(i.action_plan);
+          return {
+            ...i,
+            action_plan: parsedStaff.cleanText || i.action_plan,
+            assigned_staff_name: i.assigned_staff?.full_name || parsedStaff.staffName || 'Unassigned',
+            verified_by_name: i.verifier?.full_name,
+          };
+        });
       }
     }
     return MockStorageService.getInterventions(branchId, classId, status);
@@ -5054,6 +5254,21 @@ export const InterventionService = {
     >
   ): Promise<InterventionTicket> {
     if (realSupabase) {
+      const cleanStaffUuid = sanitizeUUID(payload.assigned_staff_id);
+      let validProfileId: string | null = null;
+      if (cleanStaffUuid) {
+        const { data: prof } = await realSupabase
+          .from('profiles')
+          .select('id')
+          .eq('id', cleanStaffUuid)
+          .maybeSingle();
+        validProfileId = prof?.id || null;
+      }
+
+      const persistedActionPlan = validProfileId
+        ? payload.action_plan
+        : applyAssignedStaffToText(payload.action_plan, payload.assigned_staff_name);
+
       const { data, error } = await realSupabase
         .from('interventions')
         .insert({
@@ -5063,8 +5278,8 @@ export const InterventionService = {
           branch_id: payload.branch_id,
           issue_description: payload.issue_description,
           root_cause: payload.root_cause,
-          action_plan: payload.action_plan,
-          assigned_staff_id: payload.assigned_staff_id,
+          action_plan: persistedActionPlan,
+          assigned_staff_id: validProfileId,
           due_date: payload.due_date,
           status: 'open',
           created_by: payload.created_by,
@@ -5072,7 +5287,12 @@ export const InterventionService = {
         .select('*, student:students(*), class:classes(*)')
         .single();
       if (error) throw error;
-      return data;
+      const parsedStaff = extractAssignedStaffFromText(data.action_plan);
+      return {
+        ...data,
+        action_plan: parsedStaff.cleanText || data.action_plan,
+        assigned_staff_name: payload.assigned_staff_name || parsedStaff.staffName || 'Unassigned',
+      };
     }
     return MockStorageService.addIntervention(payload);
   },
@@ -5139,10 +5359,14 @@ export const FeedbackService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((f: any) => ({
-          ...f,
-          assigned_staff_name: f.assigned_staff?.full_name || 'Unassigned',
-        }));
+        return data.map((f: any) => {
+          const parsedStaff = extractAssignedStaffFromText(f.content);
+          return {
+            ...f,
+            content: parsedStaff.cleanText || f.content,
+            assigned_staff_name: f.assigned_staff?.full_name || parsedStaff.staffName || 'Unassigned',
+          };
+        });
       }
     }
     return MockStorageService.getFeedbacks(branchId, status);
@@ -5150,6 +5374,21 @@ export const FeedbackService = {
 
   async createFeedback(payload: Omit<ParentFeedback, 'id' | 'created_at' | 'updated_at'>): Promise<ParentFeedback> {
     if (realSupabase) {
+      const cleanStaffUuid = sanitizeUUID(payload.assigned_staff_id);
+      let validProfileId: string | null = null;
+      if (cleanStaffUuid) {
+        const { data: prof } = await realSupabase
+          .from('profiles')
+          .select('id')
+          .eq('id', cleanStaffUuid)
+          .maybeSingle();
+        validProfileId = prof?.id || null;
+      }
+
+      const persistedContent = validProfileId
+        ? payload.content
+        : applyAssignedStaffToText(payload.content, payload.assigned_staff_name);
+
       const { data, error } = await realSupabase
         .from('parent_feedbacks')
         .insert({
@@ -5159,15 +5398,20 @@ export const FeedbackService = {
           parent_phone: payload.parent_phone,
           feedback_type: payload.feedback_type,
           channel: payload.channel,
-          content: payload.content,
-          assigned_staff_id: payload.assigned_staff_id,
+          content: persistedContent,
+          assigned_staff_id: validProfileId,
           due_date: payload.due_date,
           status: payload.status || 'open',
         })
         .select('*, student:students(*), branch:branches(*)')
         .single();
       if (error) throw error;
-      return data;
+      const parsedStaff = extractAssignedStaffFromText(data.content);
+      return {
+        ...data,
+        content: parsedStaff.cleanText || data.content,
+        assigned_staff_name: payload.assigned_staff_name || parsedStaff.staffName || 'Unassigned',
+      };
     }
     return MockStorageService.addFeedback(payload);
   },
@@ -5224,11 +5468,15 @@ export const SupplementaryService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((s: any) => ({
-          ...s,
-          teacher_name: s.teacher?.full_name || 'Unassigned',
-          attendees_count: s.attendees?.length || 0,
-        }));
+        return data.map((s: any) => {
+          const parsedStaff = extractAssignedStaffFromText(s.notes);
+          return {
+            ...s,
+            notes: parsedStaff.cleanText || s.notes,
+            teacher_name: s.teacher?.full_name || parsedStaff.staffName || 'Unassigned',
+            attendees_count: s.attendees?.length || 0,
+          };
+        });
       }
     }
     return MockStorageService.getSupplementarySessions(branchId, status);
@@ -5236,6 +5484,21 @@ export const SupplementaryService = {
 
   async createSession(payload: Omit<SupplementarySession, 'id' | 'created_at' | 'updated_at'>): Promise<SupplementarySession> {
     if (realSupabase) {
+      const cleanTeacherUuid = sanitizeUUID(payload.teacher_id);
+      let validProfileId: string | null = null;
+      if (cleanTeacherUuid) {
+        const { data: prof } = await realSupabase
+          .from('profiles')
+          .select('id')
+          .eq('id', cleanTeacherUuid)
+          .maybeSingle();
+        validProfileId = prof?.id || null;
+      }
+
+      const persistedNotes = validProfileId
+        ? payload.notes
+        : applyAssignedStaffToText(payload.notes || '', payload.teacher_name);
+
       const { data, error } = await realSupabase
         .from('supplementary_sessions')
         .insert({
@@ -5245,17 +5508,22 @@ export const SupplementaryService = {
           session_date: payload.session_date,
           start_time: payload.start_time,
           end_time: payload.end_time,
-          teacher_id: payload.teacher_id,
+          teacher_id: validProfileId,
           room: payload.room,
           topic: payload.topic,
           target_objective: payload.target_objective,
           status: payload.status || 'scheduled',
-          notes: payload.notes,
+          notes: persistedNotes || null,
         })
         .select()
         .single();
       if (error) throw error;
-      return data;
+      const parsedStaff = extractAssignedStaffFromText(data.notes);
+      return {
+        ...data,
+        notes: parsedStaff.cleanText || data.notes,
+        teacher_name: payload.teacher_name || parsedStaff.staffName || 'Unassigned',
+      };
     }
     return MockStorageService.addSupplementarySession(payload);
   },

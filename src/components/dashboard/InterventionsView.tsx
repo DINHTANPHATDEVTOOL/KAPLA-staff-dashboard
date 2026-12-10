@@ -19,9 +19,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { InterventionTicket, InterventionStatus, Student, ClassRoom, UserProfile, DashboardNavSection } from '../../types';
-import { InterventionService, StudentService, realSupabase, MockStorageService, subscribeToTableChanges } from '../../lib/supabase';
+import { InterventionTicket, InterventionStatus, Student, ClassRoom, StaffDirectoryItem, DashboardNavSection } from '../../types';
+import { InterventionService, StudentService, subscribeToTableChanges } from '../../lib/supabase';
 import { StudentProfileModal } from './StudentProfileModal';
+import { StudentSelector } from './StudentSelector';
 
 const getStatusMeta = (status: InterventionStatus, lang: 'vi' | 'en') => {
   if (lang === 'en') {
@@ -112,7 +113,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
   const [interventions, setInterventions] = useState<InterventionTicket[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<ClassRoom[]>([]);
-  const [teachers, setTeachers] = useState<UserProfile[]>([]);
+  const [teachers, setTeachers] = useState<StaffDirectoryItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Filters
@@ -146,36 +147,16 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [intervList, stuList] = await Promise.all([
+      const [intervList, stuList, clsList, staffDir] = await Promise.all([
         InterventionService.getInterventions(branchId),
         StudentService.getStudents(branchId, profile?.id, true, true),
+        StudentService.getClasses(branchId),
+        StudentService.getStaffList(branchId),
       ]);
       setInterventions(intervList);
       setStudents(stuList);
-
-      if (realSupabase) {
-        let cq = realSupabase.from('classes').select('*').eq('status', 'active');
-        if (branchId) cq = cq.eq('branch_id', branchId);
-        const { data: cData } = await cq;
-        if (cData) setClasses(cData);
-
-        const { data: mData } = await realSupabase
-          .from('branch_memberships')
-          .select('user_id, role, profile:profiles(*)')
-          .eq('status', 'active');
-        if (mData) {
-          const tList = mData
-            .filter((m: any) => m.profile && ['Main Teacher', 'Head Teacher', 'HRT', 'Supplementary Teacher'].includes(m.role))
-            .map((m: any) => m.profile);
-          setTeachers(tList);
-        }
-      } else {
-        const cls = MockStorageService.getClasses();
-        setClasses(branchId ? cls.filter((c) => c.branch_id === branchId) : cls);
-
-        const profs = MockStorageService.getProfiles();
-        setTeachers(profs.filter((p) => p.status === 'active'));
-      }
+      setClasses(clsList);
+      setTeachers(staffDir.filter((st) => st.status === 'active').sort((a, b) => a.full_name.localeCompare(b.full_name)));
     } catch (err) {
       console.error('Error loading intervention tickets:', err);
     } finally {
@@ -188,10 +169,14 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
     const unsubInterventions = subscribeToTableChanges('interventions', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     return () => {
       unsubInterventions();
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
+      unsubMemberships();
     };
   }, [currentBranch?.id]);
 
@@ -211,6 +196,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
     setSubmitting(true);
     setActionAlert(null);
     try {
+      const assignedStaffObj = teachers.find((t) => t.id === newForm.assigned_staff_id);
       await InterventionService.createIntervention({
         student_id: newForm.student_id,
         class_id: newForm.class_id || undefined,
@@ -219,6 +205,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
         root_cause: newForm.root_cause.trim() || undefined,
         action_plan: newForm.action_plan.trim(),
         assigned_staff_id: newForm.assigned_staff_id || undefined,
+        assigned_staff_name: assignedStaffObj?.full_name,
         due_date: newForm.due_date,
         created_by: profile?.id,
       });
@@ -612,26 +599,14 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
             </div>
 
             <form onSubmit={handleCreate} className="space-y-3 pt-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  {'Select Student *'}
-                </label>
-                <select
-                  required
-                  value={newForm.student_id}
-                  onChange={(e) => handleStudentSelect(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
-                >
-                  <option value="">
-                    {'-- Select student requiring intervention --'}
-                  </option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.student_code}) - {s.current_class?.name || ('Unassigned')}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <StudentSelector
+                students={students}
+                classes={classes}
+                value={newForm.student_id}
+                onChange={handleStudentSelect}
+                label="Select Student"
+                required
+              />
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
@@ -690,10 +665,10 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
                     onChange={(e) => setNewForm({ ...newForm, assigned_staff_id: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
                   >
-                    <option value="">{'-- Select Teacher --'}</option>
+                    <option value="">{'-- Select Staff / Teacher --'}</option>
                     {teachers.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.full_name}
+                        {t.full_name} ({t.role})
                       </option>
                     ))}
                   </select>

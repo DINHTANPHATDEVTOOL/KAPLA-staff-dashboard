@@ -92,9 +92,11 @@ export const BranchesClassesView: React.FC = () => {
     loadData();
     const unsubClasses = subscribeToTableChanges('classes', loadData);
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
+    const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     return () => {
       unsubClasses();
       unsubProfiles();
+      unsubMemberships();
     };
   }, [loadData]);
 
@@ -230,6 +232,7 @@ export const BranchesClassesView: React.FC = () => {
           email: staffEmail.trim(),
           role: staffRole,
           phone: staffPhone.trim(),
+          branch_id: currentBranch?.id || 'a0000000-0000-0000-0000-000000000001',
           assigned_classes: staffAssignedClasses,
         });
         showToast(`Staff member "${staffFullName.trim()}" updated successfully.`, 'success');

@@ -35,6 +35,7 @@ import {
   EmailNotificationService,
   AutomatedEmailPayload,
 } from '../../lib/supabase';
+import { StudentSelector } from './StudentSelector';
 
 export const CareTasksView: React.FC = () => {
   const { profile, activeRole, currentBranch } = useAuth();
@@ -520,32 +521,20 @@ export const CareTasksView: React.FC = () => {
             {/* Modal Form */}
             <form onSubmit={handleCreateReminderSubmit} className="p-6 overflow-y-auto space-y-4 text-xs">
               {/* Field 1: Student Selection */}
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Select Student <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  required
-                  value={newReminder.student_id}
-                  onChange={(e) => {
-                    const sid = e.target.value;
-                    const stu = students.find((s) => s.id === sid);
-                    setNewReminder((prev) => ({
-                      ...prev,
-                      student_id: sid,
-                      title: prev.title || (stu ? `Follow-up call with parents of ${stu.full_name}` : ''),
-                    }));
-                  }}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#043264]/20 bg-white"
-                >
-                  <option value="">-- Choose student from {currentBranch?.name || 'campus'} --</option>
-                  {students.map((stu) => (
-                    <option key={stu.id} value={stu.id}>
-                      {stu.full_name} ({stu.student_code}) • {stu.current_class?.name || 'Unassigned'} • HRT: {stu.effective_hrt_name || 'Class Default'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <StudentSelector
+                students={students}
+                value={newReminder.student_id}
+                onChange={(sid) => {
+                  const stu = students.find((s) => s.id === sid);
+                  setNewReminder((prev) => ({
+                    ...prev,
+                    student_id: sid,
+                    title: prev.title || (stu ? `Follow-up call with parents of ${stu.full_name}` : ''),
+                  }));
+                }}
+                label="Select Student"
+                required
+              />
 
               {/* Field 2: 5 HRT Task Classifications (Customer Specification) */}
               <div>
