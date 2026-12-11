@@ -99,7 +99,37 @@ export const RenewalView: React.FC = () => {
   const [editPackage, setEditPackage] = useState<string>('');
   const [editNewExpiry, setEditNewExpiry] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [quickLoggingId, setQuickLoggingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleQuickOutreach = async (
+    record: RenewalRecord,
+    noteText: string,
+    nextStatus?: RenewalStatus
+  ) => {
+    setQuickLoggingId(record.id);
+    setMessage(null);
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const stamped = `[${todayIso}] ${noteText}`;
+      const combinedNotes = record.notes ? `${stamped} | ${record.notes}` : stamped;
+      await RenewalService.updateRecord(record.id, {
+        status: nextStatus || (record.status === 'monitoring' ? 'contacted' : record.status),
+        notes: combinedNotes,
+        contact_count: (record.contact_count || 0) + 1,
+        last_contact_date: todayIso,
+      });
+      await loadData();
+      setMessage({
+        type: 'success',
+        text: `Logged "${noteText}" for ${record.student?.full_name || 'student'} in Cloud DB.`,
+      });
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err?.message || 'Failed to log quick outreach.' });
+    } finally {
+      setQuickLoggingId(null);
+    }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -623,19 +653,30 @@ export const RenewalView: React.FC = () => {
 
                       <td className="px-4 py-3 text-right">
                         {canUpdateRenewal && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedRecord(r);
-                              setEditStatus(r.status);
-                              setEditNotes(r.notes || '');
-                              setEditPackage(r.tuition_package || '');
-                              setEditNewExpiry(r.new_expiry_date || '');
-                            }}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
-                          >
-                            {'Update'}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={quickLoggingId === r.id}
+                              onClick={() => handleQuickOutreach(r, 'Sent Zalo reminder', r.status === 'monitoring' ? 'contacted' : r.status)}
+                              title="1-click log Zalo reminder to Cloud DB"
+                              className="px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-medium rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {quickLoggingId === r.id ? '...' : '+ Zalo'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedRecord(r);
+                                setEditStatus(r.status);
+                                setEditNotes(r.notes || '');
+                                setEditPackage(r.tuition_package || '');
+                                setEditNewExpiry(r.new_expiry_date || '');
+                              }}
+                              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition-colors cursor-pointer"
+                            >
+                              {'Update'}
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -743,6 +784,31 @@ export const RenewalView: React.FC = () => {
               )}
 
               <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {'Quick Care Log Presets'}
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {[
+                    { label: 'Called – Confirmed Renewal', status: 'committed' as RenewalStatus },
+                    { label: 'Sent Zalo Reminder', status: 'contacted' as RenewalStatus },
+                    { label: 'No Answer – Retry Tomorrow', status: 'contacted' as RenewalStatus },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const todayIso = new Date().toISOString().slice(0, 10);
+                        setEditStatus(preset.status);
+                        setEditNotes((prev) =>
+                          prev.trim() ? `[${todayIso}] ${preset.label} | ${prev}` : `[${todayIso}] ${preset.label}`
+                        );
+                      }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-slate-50 border border-slate-200 hover:border-[#043264] hover:text-[#043264] transition-colors cursor-pointer"
+                    >
+                      + {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {'Parent Communication Notes'}
                 </label>

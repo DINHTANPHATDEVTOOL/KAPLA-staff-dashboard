@@ -77,6 +77,7 @@ import {
   EmailNotificationService,
 } from '../../lib/supabase';
 import { StudentProfileModal } from './StudentProfileModal';
+import * as XLSX from 'xlsx';
 import {
   parseDotbExport,
   inferClassLevel,
@@ -211,9 +212,15 @@ const parseBulkStudentText = (
 
 interface StudentListViewProps {
   onNavigate?: (section: DashboardNavSection) => void;
+  initialClassFilter?: string | null;
+  onClearInitialClassFilter?: () => void;
 }
 
-export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) => {
+export const StudentListView: React.FC<StudentListViewProps> = ({
+  onNavigate,
+  initialClassFilter,
+  onClearInitialClassFilter,
+}) => {
   const { profile, activeRole, currentBranch } = useAuth();
   const { language, t, tDb } = useLanguage();
   const isSysAdmin = profile?.system_role === 'system_admin';
@@ -265,7 +272,39 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
   // Filters matching customer specification
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [classFilter, setClassFilter] = useState<string>('all');
+  const [classFilter, setClassFilter] = useState<string>(initialClassFilter || 'all');
+
+  useEffect(() => {
+    if (initialClassFilter) {
+      setClassFilter(initialClassFilter);
+      onClearInitialClassFilter?.();
+    }
+  }, [initialClassFilter, onClearInitialClassFilter]);
+
+  // Bulk Class Transfer / Level-Up Promotion state
+  const [showBulkTransferModal, setShowBulkTransferModal] = useState<boolean>(false);
+  const [bulkTransferToClassId, setBulkTransferToClassId] = useState<string>('');
+  const [bulkTransferReason, setBulkTransferReason] = useState<string>('End-of-Term Level Up');
+  const [bulkTransferSyncDefaults, setBulkTransferSyncDefaults] = useState<boolean>(true);
+  const [bulkTransferSubmitting, setBulkTransferSubmitting] = useState<boolean>(false);
+
+  // Bulk Excel Import Tuition Expiry & Parent Info state
+  const [showTuitionImportModal, setShowTuitionImportModal] = useState<boolean>(false);
+  const [tuitionImportFileName, setTuitionImportFileName] = useState<string>('');
+  const [tuitionImportRows, setTuitionImportRows] = useState<
+    Array<{
+      rowNum: number;
+      rawCode: string;
+      rawName: string;
+      rawClass: string;
+      matchedStudent?: Student;
+      tuition_expiry_date?: string;
+      parent_name?: string;
+      parent_phone?: string;
+      status: 'matched' | 'not_found' | 'no_changes';
+    }>
+  >([]);
+  const [tuitionImportSubmitting, setTuitionImportSubmitting] = useState<boolean>(false);
   const [levelFilter, setLevelFilter] = useState<string>('all');
   const [teacherFilter, setTeacherFilter] = useState<string>('all');
   const [academicStatusFilter, setAcademicStatusFilter] = useState<string>('all');
@@ -1532,6 +1571,205 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     }
   };
 
+  const handleBulkTransferSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetIds = Array.from(selectedStudentIds);
+    if (targetIds.length === 0 || !bulkTransferToClassId) {
+      setActionMessage({ type: 'error', text: 'Please select a destination class for transfer / promotion.' });
+      return;
+    }
+
+    setBulkTransferSubmitting(true);
+    setActionMessage(null);
+    try {
+      const targetClass = classes.find((c) => c.id === bulkTransferToClassId);
+      const { transferredCount, failedCount } = await StudentService.bulkTransferClass({
+        studentIds: targetIds,
+        toClassId: bulkTransferToClassId,
+        reason: bulkTransferReason.trim() || 'Bulk class transfer / promotion',
+        syncClassDefaults: bulkTransferSyncDefaults,
+      });
+      setActionMessage({
+        type: failedCount > 0 ? 'error' : 'success',
+        text:
+          failedCount > 0
+            ? `Transferred ${transferredCount} student(s) to ${targetClass?.name || 'target class'} (${failedCount} failed).`
+            : `Successfully promoted / transferred ${transferredCount} student(s) to ${targetClass?.name || 'target class'} in Cloud DB.`,
+      });
+      setShowBulkTransferModal(false);
+      setSelectedStudentIds(new Set());
+      await loadData();
+    } catch (err: any) {
+      setActionMessage({
+        type: 'error',
+        text: err?.message || 'Failed to transfer selected students.',
+      });
+    } finally {
+      setBulkTransferSubmitting(false);
+    }
+  };
+
+  const normalizeImportDate = (val: any): string | undefined => {
+    if (val === undefined || val === null || val === '') return undefined;
+    if (typeof val === 'number' && val > 20000 && val < 80000) {
+      // Excel serial date
+      const utcDays = Math.floor(val - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    const str = String(val).trim();
+    if (!str) return undefined;
+    // YYYY-MM-DD
+    const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+    }
+    // DD/MM/YYYY or DD-MM-YYYY
+    const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+    }
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+    return undefined;
+  };
+
+  const handleTuitionExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setTuitionImportFileName(file.name);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawJson = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
+
+      const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const normalizeText = (s: string) =>
+        s
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+      const parsedRows = rawJson.map((row: Record<string, any>, idx: number) => {
+        const entries = Object.entries(row);
+        const pick = (patterns: string[]) => {
+          for (const [k, v] of entries) {
+            const nk = normalizeKey(k);
+            if (patterns.some((p) => nk.includes(p)) && String(v ?? '').trim() !== '') {
+              return v;
+            }
+          }
+          return '';
+        };
+
+        const rawCode = String(pick(['studentid', 'studentcode', 'mahocvien', 'code'])).trim();
+        const rawName = String(pick(['studentname', 'fullname', 'hoten', 'tenhocvien', 'name'])).trim();
+        const rawClass = String(pick(['classname', 'class', 'lop'])).trim();
+        const rawExpiry = pick(['tuitionexpiry', 'expirydate', 'expiry', 'hethan', 'hocphi']);
+        const rawParentName = String(pick(['parentname', 'phuhuynh', 'guardian'])).trim();
+        const rawParentPhone = String(pick(['parentphone', 'phone', 'sdt', 'mobile', 'tel'])).trim();
+
+        const tuition_expiry_date = normalizeImportDate(rawExpiry);
+        const parent_name = rawParentName || undefined;
+        const parent_phone = rawParentPhone || undefined;
+
+        let matchedStudent: Student | undefined;
+        if (rawCode) {
+          matchedStudent = students.find((s) => s.student_code?.toLowerCase() === rawCode.toLowerCase());
+        }
+        if (!matchedStudent && rawName) {
+          const targetName = normalizeText(rawName);
+          const candidates = students.filter((s) => normalizeText(s.full_name) === targetName);
+          if (candidates.length === 1) {
+            matchedStudent = candidates[0];
+          } else if (candidates.length > 1 && rawClass) {
+            matchedStudent = candidates.find(
+              (s) => s.current_class?.name?.toLowerCase() === rawClass.toLowerCase()
+            );
+          }
+        }
+
+        const hasChanges = Boolean(tuition_expiry_date || parent_name || parent_phone);
+        const status: 'matched' | 'not_found' | 'no_changes' = !matchedStudent
+          ? 'not_found'
+          : hasChanges
+          ? 'matched'
+          : 'no_changes';
+
+        return {
+          rowNum: idx + 2,
+          rawCode,
+          rawName,
+          rawClass,
+          matchedStudent,
+          tuition_expiry_date,
+          parent_name,
+          parent_phone,
+          status,
+        };
+      });
+
+      setTuitionImportRows(parsedRows);
+    } catch (err: any) {
+      setActionMessage({ type: 'error', text: err?.message || 'Could not parse the uploaded Excel file.' });
+    }
+    e.target.value = '';
+  };
+
+  const handleDownloadTuitionTemplate = () => {
+    const sampleData = students.slice(0, 5).map((s) => ({
+      'Student ID': s.student_code,
+      'Student Name': s.full_name,
+      'Class Name': s.current_class?.name || '',
+      'Tuition Expiry':
+        s.tuition_expiry_date && !s.tuition_expiry_date.startsWith('1970-01-01')
+          ? s.tuition_expiry_date
+          : '2027-06-30',
+      'Parent Name': s.parent_name || '',
+      'Parent Phone': s.parent_phone || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(sampleData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Tuition_Parent_Update');
+    XLSX.writeFile(wb, 'KAPLA_Tuition_Parent_Update_Template.xlsx');
+  };
+
+  const handleCommitTuitionImport = async () => {
+    const matchedUpdates = tuitionImportRows
+      .filter((r) => r.status === 'matched' && r.matchedStudent)
+      .map((r) => ({
+        studentId: r.matchedStudent!.id,
+        tuition_expiry_date: r.tuition_expiry_date,
+        parent_name: r.parent_name,
+        parent_phone: r.parent_phone,
+      }));
+    if (matchedUpdates.length === 0) return;
+
+    setTuitionImportSubmitting(true);
+    setActionMessage(null);
+    try {
+      const { updatedCount, failedCount } = await StudentService.bulkUpdateStudentTuitionAndParent(matchedUpdates);
+      setActionMessage({
+        type: failedCount > 0 ? 'error' : 'success',
+        text:
+          failedCount > 0
+            ? `Updated ${updatedCount} student(s) in Cloud DB (${failedCount} failed).`
+            : `Successfully updated tuition expiry & parent info for ${updatedCount} student(s) in Cloud DB and synchronized with Renewals.`,
+      });
+      setShowTuitionImportModal(false);
+      setTuitionImportRows([]);
+      setTuitionImportFileName('');
+      await loadData();
+    } catch (err: any) {
+      setActionMessage({ type: 'error', text: err?.message || 'Failed to apply Excel updates.' });
+    } finally {
+      setTuitionImportSubmitting(false);
+    }
+  };
+
   const openHistoryModal = async (student: Student) => {
     setSelectedStudentForHistory(student);
     const hist = await StudentService.getTransfers(student.id);
@@ -1781,16 +2019,29 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
           </button>
 
           {canEditStudent && (
-            <button
-              type="button"
-              onClick={handleOpenBulkAssign}
-              disabled={filteredStudents.length === 0 && selectedStudentIds.size === 0}
-              className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {selectedStudentIds.size > 0
-                ? `Bulk Assign (${selectedStudentIds.size})`
-                : 'Bulk Assign HRT & Teacher'}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setTuitionImportRows([]);
+                  setTuitionImportFileName('');
+                  setShowTuitionImportModal(true);
+                }}
+                className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
+              >
+                Import Tuition / Parent
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenBulkAssign}
+                disabled={filteredStudents.length === 0 && selectedStudentIds.size === 0}
+                className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {selectedStudentIds.size > 0
+                  ? `Bulk Assign (${selectedStudentIds.size})`
+                  : 'Bulk Assign HRT & Teacher'}
+              </button>
+            </>
           )}
           {canCreateStudent && (
             <>
@@ -2205,6 +2456,20 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canTransferClass && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBulkTransferToClassId('');
+                  setBulkTransferReason('End-of-Term Level Up');
+                  setBulkTransferSyncDefaults(true);
+                  setShowBulkTransferModal(true);
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 transition-colors cursor-pointer"
+              >
+                Promote / Transfer Class
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleOpenBulkTuition()}
@@ -2687,6 +2952,257 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
           </div>
         )}
       </div>
+
+      {/* =========================================================================
+          MODAL: BULK TRANSFER / PROMOTE CLASS
+      ========================================================================= */}
+      {showBulkTransferModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  Bulk Promote / Transfer Class
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Moving <strong>{selectedStudentIds.size}</strong> selected student(s) with Cloud transfer history
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkTransferModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBulkTransferSubmit} className="space-y-4 pt-4 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Destination Class / Level *</label>
+                <select
+                  required
+                  value={bulkTransferToClassId}
+                  onChange={(e) => setBulkTransferToClassId(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:outline-none focus:border-[#043264]"
+                >
+                  <option value="">-- Select destination class --</option>
+                  {classes.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name} {cls.level ? `(${cls.level})` : ''} {cls.main_teacher_name ? `• ${cls.main_teacher_name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <span className="block font-semibold text-slate-700 mb-1.5">Reason</span>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {['End-of-Term Level Up', 'Schedule Adjustment', 'Cohort Merge'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setBulkTransferReason(preset)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                        bulkTransferReason === preset
+                          ? 'bg-[#043264] text-white border-[#043264]'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={bulkTransferReason}
+                  onChange={(e) => setBulkTransferReason(e.target.value)}
+                  placeholder="Enter transfer or promotion reason..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#043264]"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bulkTransferSyncDefaults}
+                  onChange={(e) => setBulkTransferSyncDefaults(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-[#043264]"
+                />
+                <span className="text-slate-700 leading-relaxed">
+                  <strong>Sync destination class HRT &amp; Main Teacher</strong> (Recommended so promoted students inherit the new class&apos;s teaching team)
+                </span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkTransferModal(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkTransferSubmitting || !bulkTransferToClassId}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] disabled:opacity-50 cursor-pointer"
+                >
+                  {bulkTransferSubmitting ? 'Transferring...' : `Transfer ${selectedStudentIds.size} Student(s)`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL: IMPORT EXCEL UPDATE FOR TUITION EXPIRY & PARENT INFO
+      ========================================================================= */}
+      {showTuitionImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  Bulk Import Tuition Expiry &amp; Parent Info
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Upload an Excel (.xlsx / .xls / .csv) sheet to update existing students&apos; tuition dates and parent contacts in Cloud DB.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTuitionImportModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div>
+                  <p className="font-semibold text-slate-800">
+                    Supported columns: <span className="font-mono text-[11px] text-[#043264]">Student ID, Student Name, Class Name, Tuition Expiry, Parent Name, Parent Phone</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Matches by Student ID first, then by Student Name (+ Class Name if duplicated). Blank cells are left untouched.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleDownloadTuitionTemplate}
+                    className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Download Template
+                  </button>
+                  <label className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] cursor-pointer">
+                    Choose Excel File
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleTuitionExcelUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {tuitionImportFileName && (
+                <div className="flex items-center justify-between text-xs px-1">
+                  <span className="font-semibold text-slate-700">
+                    File: <span className="font-mono">{tuitionImportFileName}</span>
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-emerald-700 font-semibold">
+                      Matched: {tuitionImportRows.filter((r) => r.status === 'matched').length}
+                    </span>
+                    <span className="text-rose-600 font-semibold">
+                      Not Found: {tuitionImportRows.filter((r) => r.status === 'not_found').length}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {tuitionImportRows.length > 0 && (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="max-h-72 overflow-y-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold sticky top-0">
+                        <tr>
+                          <th className="py-2 px-3">Row</th>
+                          <th className="py-2 px-3">Student</th>
+                          <th className="py-2 px-3">Tuition Expiry</th>
+                          <th className="py-2 px-3">Parent Name</th>
+                          <th className="py-2 px-3">Parent Phone</th>
+                          <th className="py-2 px-3 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {tuitionImportRows.map((row) => (
+                          <tr key={row.rowNum} className={row.status === 'matched' ? 'bg-white' : 'bg-slate-50/60'}>
+                            <td className="py-2 px-3 font-mono text-slate-400">{row.rowNum}</td>
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-slate-800">
+                                {row.matchedStudent?.full_name || row.rawName || row.rawCode || '—'}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-500">
+                                {row.matchedStudent?.student_code || row.rawCode || 'No ID'}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 font-mono text-slate-700">{row.tuition_expiry_date || '—'}</td>
+                            <td className="py-2 px-3 text-slate-700">{row.parent_name || '—'}</td>
+                            <td className="py-2 px-3 font-mono text-slate-700">{row.parent_phone || '—'}</td>
+                            <td className="py-2 px-3 text-right">
+                              {row.status === 'matched' ? (
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                  Ready
+                                </span>
+                              ) : row.status === 'no_changes' ? (
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-500 font-medium">
+                                  No Fields
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-semibold">
+                                  Not Found
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTuitionImportModal(false)}
+                className="px-4 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  tuitionImportSubmitting ||
+                  tuitionImportRows.filter((r) => r.status === 'matched').length === 0
+                }
+                onClick={handleCommitTuitionImport}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] disabled:opacity-50 cursor-pointer"
+              >
+                {tuitionImportSubmitting
+                  ? 'Updating Cloud DB...'
+                  : `Apply ${tuitionImportRows.filter((r) => r.status === 'matched').length} Update(s)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           MODAL: SET / BULK UPDATE TUITION EXPIRY DATE

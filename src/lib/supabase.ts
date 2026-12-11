@@ -5215,6 +5215,200 @@ export const StudentService = {
     return { updatedCount: studentIds.length };
   },
 
+  async bulkUpdateStudentTuitionAndParent(
+    updates: Array<{
+      studentId: string;
+      tuition_expiry_date?: string;
+      parent_name?: string;
+      parent_phone?: string;
+    }>
+  ): Promise<{ updatedCount: number; failedCount: number }> {
+    if (!updates || updates.length === 0) return { updatedCount: 0, failedCount: 0 };
+    let updatedCount = 0;
+    let failedCount = 0;
+
+    if (realSupabase) {
+      const nowIso = new Date().toISOString();
+      const renewalUpserts: any[] = [];
+
+      for (const item of updates) {
+        try {
+          const payload: Record<string, any> = { updated_at: nowIso };
+          if (item.tuition_expiry_date !== undefined && item.tuition_expiry_date.trim()) {
+            payload.tuition_expiry_date = item.tuition_expiry_date.trim();
+          }
+          if (item.parent_name !== undefined && item.parent_name.trim()) {
+            payload.parent_name = item.parent_name.trim();
+          }
+          if (item.parent_phone !== undefined && item.parent_phone.trim()) {
+            payload.parent_phone = item.parent_phone.trim();
+          }
+          if (Object.keys(payload).length <= 1) continue;
+
+          const { data: updatedRow, error } = await realSupabase
+            .from('students')
+            .update(payload)
+            .eq('id', item.studentId)
+            .select('id, branch_id, assigned_hrt_id')
+            .single();
+          if (error) throw error;
+          updatedCount++;
+
+          if (payload.tuition_expiry_date && updatedRow) {
+            const diffDays = Math.ceil((new Date(payload.tuition_expiry_date).getTime() - Date.now()) / 86400000);
+            const riskLevel = diffDays <= 14 ? 'high' : diffDays <= 30 ? 'medium' : 'low';
+            renewalUpserts.push({
+              student_id: updatedRow.id,
+              branch_id: updatedRow.branch_id,
+              current_expiry_date: payload.tuition_expiry_date,
+              risk_level: riskLevel,
+              assigned_hrt_id: updatedRow.assigned_hrt_id || null,
+              updated_at: nowIso,
+            });
+          }
+        } catch {
+          failedCount++;
+        }
+      }
+
+      if (renewalUpserts.length > 0) {
+        try {
+          await realSupabase.from('renewal_tracking').upsert(renewalUpserts, { onConflict: 'student_id' });
+        } catch {
+          // non-blocking
+        }
+      }
+
+      return { updatedCount, failedCount };
+    }
+
+    updates.forEach((item) => {
+      const patch: Partial<Student> = {};
+      if (item.tuition_expiry_date?.trim()) patch.tuition_expiry_date = item.tuition_expiry_date.trim();
+      if (item.parent_name?.trim()) patch.parent_name = item.parent_name.trim();
+      if (item.parent_phone?.trim()) patch.parent_phone = item.parent_phone.trim();
+      if (Object.keys(patch).length > 0) {
+        MockStorageService.updateStudent(item.studentId, patch);
+        updatedCount++;
+      }
+    });
+    return { updatedCount, failedCount };
+  },
+
+  async bulkTransferClass(params: {
+    studentIds: string[];
+    toClassId: string;
+    reason: string;
+    syncClassDefaults?: boolean;
+  }): Promise<{ transferredCount: number; failedCount: number }> {
+    const { studentIds, toClassId, reason, syncClassDefaults = true } = params;
+    if (!studentIds || studentIds.length === 0 || !toClassId) {
+      return { transferredCount: 0, failedCount: 0 };
+    }
+
+    let transferredCount = 0;
+    let failedCount = 0;
+
+    if (realSupabase) {
+      const cleanToClassId = sanitizeUUID(toClassId);
+      if (!cleanToClassId) throw new Error('Invalid destination class ID');
+      const nowIso = new Date().toISOString();
+
+      // Fetch destination class defaults if requested
+      let targetDefaultHrtId: string | null | undefined = undefined;
+      if (syncClassDefaults) {
+        const { data: targetClass } = await realSupabase
+          .from('classes')
+          .select('id, default_hrt_id')
+          .eq('id', cleanToClassId)
+          .single();
+        targetDefaultHrtId = targetClass?.default_hrt_id || null;
+      }
+
+      for (const sid of studentIds) {
+        try {
+          const { error: rpcErr } = await realSupabase.rpc('transfer_student_class', {
+            p_student_id: sid,
+            p_to_class_id: cleanToClassId,
+            p_reason: reason || 'Bulk class transfer / promotion',
+          });
+
+          if (rpcErr) {
+            // Direct update fallback for branch-scoped roles + record class_transfers history
+            const { data: curStu } = await realSupabase
+              .from('students')
+              .select('id, branch_id, class_id, notes')
+              .eq('id', sid)
+              .single();
+
+            const updatePayload: Record<string, any> = {
+              class_id: cleanToClassId,
+              updated_at: nowIso,
+            };
+            if (syncClassDefaults) {
+              updatePayload.assigned_hrt_id = targetDefaultHrtId ?? null;
+              if (curStu?.notes) {
+                updatePayload.notes = applyTeacherToNotes(curStu.notes, null, null);
+              }
+            }
+
+            const { error: upErr } = await realSupabase
+              .from('students')
+              .update(updatePayload)
+              .eq('id', sid);
+            if (upErr) throw upErr;
+
+            if (curStu?.branch_id) {
+              try {
+                await realSupabase.from('class_transfers').insert({
+                  student_id: sid,
+                  branch_id: curStu.branch_id,
+                  from_class_id: curStu.class_id || null,
+                  to_class_id: cleanToClassId,
+                  reason: reason || 'Bulk class transfer / promotion',
+                  transfer_date: nowIso.slice(0, 10),
+                });
+              } catch {
+                // non-blocking transfer log
+              }
+            }
+          } else if (syncClassDefaults) {
+            // Ensure default HRT & Teacher reset after RPC transfer
+            const { data: curStu } = await realSupabase
+              .from('students')
+              .select('id, notes')
+              .eq('id', sid)
+              .single();
+            const syncPayload: Record<string, any> = {
+              assigned_hrt_id: targetDefaultHrtId ?? null,
+              updated_at: nowIso,
+            };
+            if (curStu?.notes) {
+              syncPayload.notes = applyTeacherToNotes(curStu.notes, null, null);
+            }
+            await realSupabase.from('students').update(syncPayload).eq('id', sid);
+          }
+
+          transferredCount++;
+        } catch {
+          failedCount++;
+        }
+      }
+
+      return { transferredCount, failedCount };
+    }
+
+    studentIds.forEach((sid) => {
+      try {
+        MockStorageService.transferStudentClass(sid, toClassId, reason || 'Bulk class transfer / promotion');
+        transferredCount++;
+      } catch {
+        failedCount++;
+      }
+    });
+    return { transferredCount, failedCount };
+  },
+
   async deleteStudent(studentId: string): Promise<void> {
     if (realSupabase) {
       const { error } = await realSupabase.from('students').delete().eq('id', studentId);
@@ -5410,6 +5604,23 @@ export const AssessmentService = {
       return res.data;
     }
     return MockStorageService.addAssessment(payload);
+  },
+
+  async bulkCreateAssessments(
+    payloads: Array<Omit<StudentAssessment, 'id' | 'has_academic_risk' | 'created_at' | 'updated_at'>>
+  ): Promise<{ savedCount: number; failedCount: number }> {
+    if (!payloads || payloads.length === 0) return { savedCount: 0, failedCount: 0 };
+    let savedCount = 0;
+    let failedCount = 0;
+    for (const p of payloads) {
+      try {
+        await AssessmentService.createAssessment(p);
+        savedCount++;
+      } catch {
+        failedCount++;
+      }
+    }
+    return { savedCount, failedCount };
   },
 };
 

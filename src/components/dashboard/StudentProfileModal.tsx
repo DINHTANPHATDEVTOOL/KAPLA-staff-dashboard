@@ -93,6 +93,9 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
   const [careTasks, setCareTasks] = useState<StudentTask[]>([]);
   const [transfers, setTransfers] = useState<ClassTransfer[]>([]);
   const [tutorSessions, setTutorSessions] = useState<SupplementarySession[]>([]);
+  const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
+  const [quickLogBusy, setQuickLogBusy] = useState<string | null>(null);
+  const [quickLogToast, setQuickLogToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!student || !isOpen) return;
@@ -394,6 +397,159 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
   const openInterventionCount = interventions.filter((i) => i.status === 'open' || i.status === 'in_progress').length;
   const pendingFeedbackCount = feedbacks.filter((f) => f.status === 'open' || f.status === 'in_progress').length;
 
+  const buildParentSummaryText = () => {
+    if (!student) return '';
+    const className = student.current_class?.name || 'Unassigned';
+    const teacherName = student.assigned_teacher_name || student.current_class?.main_teacher_name || 'Teacher';
+    const hrtName = student.assigned_hrt?.full_name || student.effective_hrt_name || 'HRT';
+    const lines = [
+      `KAPLA ACADEMIC PROGRESS SUMMARY`,
+      `Student: ${student.full_name}${student.nickname ? ` (${student.nickname})` : ''} — ${student.student_code}`,
+      `Class: ${className} | Teacher: ${teacherName} | HRT: ${hrtName}`,
+    ];
+    if (latestAssessment) {
+      lines.push(
+        `Latest Evaluation (${latestAssessment.period} — ${latestAssessment.assessment_date}):`,
+        `- Listening: ${latestAssessment.listening_level || latestAssessment.listening_score} | Speaking: ${latestAssessment.speaking_level || latestAssessment.speaking_score}`,
+        `- Reading: ${latestAssessment.reading_level || latestAssessment.reading_score} | Writing: ${latestAssessment.writing_level || latestAssessment.writing_score}`,
+        `- Progress: ${latestAssessment.progress_status || (latestAssessment.has_academic_risk ? 'Needs Attention' : 'On Track')}`
+      );
+      if (latestAssessment.strengths) lines.push(`- Strengths: ${latestAssessment.strengths}`);
+      if (latestAssessment.weaknesses) lines.push(`- Focus Areas: ${latestAssessment.weaknesses}`);
+      if (latestAssessment.progress_notes) lines.push(`- Teacher Note: ${latestAssessment.progress_notes}`);
+    } else {
+      lines.push(`Latest Evaluation: Pending monthly evaluation.`);
+    }
+    if (tutorSessions.length > 0) {
+      lines.push(`Supplementary Tutoring Sessions Logged: ${tutorSessions.length}`);
+    }
+    lines.push(`Thank you for partnering with KAPLA!`);
+    return lines.join('\n');
+  };
+
+  const handleCopyParentSummary = async () => {
+    const text = buildParentSummaryText();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    }
+  };
+
+  const handlePrintPdfReport = () => {
+    if (!student) return;
+    const win = window.open('', '_blank', 'width=860,height=920');
+    if (!win) return;
+    const esc = (v?: string | number) =>
+      String(v ?? '—')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>KAPLA Report Card — ${esc(student.full_name)}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
+    .header { border-bottom: 3px solid #043264; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .brand { font-size: 20px; font-weight: 800; color: #043264; letter-spacing: 0.5px; }
+    .sub { font-size: 12px; color: #64748b; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 24px; margin-bottom: 20px; background: #f8fafc; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; }
+    .label { color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: 600; display: block; }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0 20px; font-size: 13px; }
+    th, td { border: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; }
+    th { background: #f1f5f9; color: #334155; font-size: 11px; text-transform: uppercase; }
+    h3 { color: #043264; font-size: 14px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .note-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+    .footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
+    @media print { body { margin: 16px; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">KAPLA ACADEMIC PROGRESS REPORT</div>
+      <div class="sub">Oxford &amp; Cambridge Competency Evaluation</div>
+    </div>
+    <div class="sub">Generated: ${new Date().toISOString().slice(0, 10)}</div>
+  </div>
+  <div class="grid">
+    <div><span class="label">Student Name</span><strong>${esc(student.full_name)}</strong> ${student.nickname ? `(${esc(student.nickname)})` : ''}</div>
+    <div><span class="label">Student ID</span><strong>${esc(student.student_code)}</strong></div>
+    <div><span class="label">Class &amp; Level</span>${esc(student.current_class?.name)} ${student.current_class?.level ? `(${esc(student.current_class.level)})` : ''}</div>
+    <div><span class="label">Teaching Team</span>Teacher: ${esc(student.assigned_teacher_name || student.current_class?.main_teacher_name)} • HRT: ${esc(student.assigned_hrt?.full_name || student.effective_hrt_name)}</div>
+  </div>
+  <h3>Latest Competency Assessment</h3>
+  ${
+    latestAssessment
+      ? `<table>
+          <thead><tr><th>Period</th><th>Date</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
+          <tbody><tr>
+            <td>${esc(latestAssessment.period)}</td>
+            <td>${esc(latestAssessment.assessment_date)}</td>
+            <td>${esc(latestAssessment.listening_level || latestAssessment.listening_score)}</td>
+            <td>${esc(latestAssessment.speaking_level || latestAssessment.speaking_score)}</td>
+            <td>${esc(latestAssessment.reading_level || latestAssessment.reading_score)}</td>
+            <td>${esc(latestAssessment.writing_level || latestAssessment.writing_score)}</td>
+            <td><strong>${esc(latestAssessment.progress_status || (latestAssessment.has_academic_risk ? 'Needs Attention' : 'On Track'))}</strong></td>
+          </tr></tbody>
+        </table>
+        <div class="note-box">
+          <div><strong>Strengths:</strong> ${esc(latestAssessment.strengths || 'Consistent class participation.')}</div>
+          <div style="margin-top:6px"><strong>Areas to Develop:</strong> ${esc(latestAssessment.weaknesses || 'Continue regular practice at home.')}</div>
+          <div style="margin-top:6px"><strong>Teacher Remarks:</strong> ${esc(latestAssessment.progress_notes || 'Good progress this period.')}</div>
+        </div>`
+      : `<div class="note-box">No monthly assessment has been recorded yet for this student.</div>`
+  }
+  <h3>Supplementary Tutoring Summary</h3>
+  <div class="note-box">${tutorSessions.length > 0 ? `${tutorSessions.length} supplementary tutoring session(s) logged.` : 'No supplementary sessions required at this time.'}</div>
+  <div class="footer">
+    <span>KAPLA Staff Portal • Official Student Progress Summary</span>
+    <span>Confidential — For Parent &amp; Academic Team Use</span>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const handleQuickCareLog = async (presetTitle: string, taskType: 'call_care' | 'parent_meeting' = 'call_care') => {
+    if (!student) return;
+    setQuickLogBusy(presetTitle);
+    try {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const created = await StudentService.createCareTask({
+        student_id: student.id,
+        branch_id: student.branch_id,
+        title: presetTitle,
+        task_type: taskType,
+        due_date: todayIso,
+        status: 'completed',
+        notes: `Quick Care Log recorded for ${student.full_name} (${student.student_code})`,
+      });
+      setCareTasks((prev) => [created, ...prev]);
+      setQuickLogToast(`Logged "${presetTitle}" to Cloud DB`);
+      setTimeout(() => setQuickLogToast(null), 3000);
+    } catch (err: any) {
+      setQuickLogToast(err?.message || 'Failed to log care activity');
+      setTimeout(() => setQuickLogToast(null), 3500);
+    } finally {
+      setQuickLogBusy(null);
+    }
+  };
+
   if (!isOpen || !student) return null;
 
   return (
@@ -402,7 +558,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
         {/* ================================================================== */}
         {/* MODAL HEADER: Rich Student Profile Identity Bar */}
         {/* ================================================================== */}
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-[#012147] via-[#043264] to-[#026fd7] text-white relative">
+        <div className="p-5 sm:p-6 bg-[#043264] text-white relative">
           <button
             type="button"
             onClick={onClose}
@@ -459,7 +615,23 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             </div>
 
             {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto pt-2 sm:pt-0 border-t border-white/10 sm:border-none">
+            <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto pt-2 sm:pt-0 pr-8 border-t border-white/10 sm:border-none">
+              <button
+                type="button"
+                onClick={handleCopyParentSummary}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 transition-colors cursor-pointer"
+              >
+                {copiedSummary ? 'Copied Summary' : 'Copy Parent Summary'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintPdfReport}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/12 hover:bg-white/20 text-white font-semibold text-xs border border-white/20 transition-colors cursor-pointer"
+              >
+                Print / PDF Report
+              </button>
+
               {onOpenAddAssessment && (
                 <button
                   type="button"
@@ -539,6 +711,38 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
               </span>
             </div>
           </div>
+        </div>
+
+        {/* ================================================================== */}
+        {/* 1-CLICK QUICK CARE LOG STRIP (SYNCED TO CLOUD DB) */}
+        {/* ================================================================== */}
+        <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
+              Quick Care Log:
+            </span>
+            {[
+              { label: 'Called – Confirmed Renewal', type: 'call_care' as const },
+              { label: 'Sent Zalo Reminder', type: 'call_care' as const },
+              { label: 'No Answer – Retry Tomorrow', type: 'call_care' as const },
+              { label: 'Shared Monthly Progress', type: 'parent_meeting' as const },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={quickLogBusy !== null}
+                onClick={() => handleQuickCareLog(preset.label, preset.type)}
+                className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:border-[#043264] hover:text-[#043264] transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {quickLogBusy === preset.label ? 'Saving...' : `+ ${preset.label}`}
+              </button>
+            ))}
+          </div>
+          {quickLogToast && (
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-md">
+              {quickLogToast}
+            </span>
+          )}
         </div>
 
         {/* ================================================================== */}

@@ -96,9 +96,136 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }, []);
-  const [assessmentViewTab, setAssessmentViewTab] = useState<'completed' | 'pending'>('completed');
+  const [assessmentViewTab, setAssessmentViewTab] = useState<'completed' | 'pending' | 'batch'>('completed');
   const [targetMonth, setTargetMonth] = useState<string>(currentMonthKey);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Batch Class Assessment Grid state (optional fast mode alongside individual modal)
+  const [batchClassId, setBatchClassId] = useState<string>('');
+  const [batchPeriod, setBatchPeriod] = useState<string>('Monthly Evaluation');
+  const [batchDate, setBatchDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [batchSaving, setBatchSaving] = useState<boolean>(false);
+  const [batchRows, setBatchRows] = useState<
+    Record<
+      string,
+      {
+        selected: boolean;
+        listening_level: SkillCompetencyLevel;
+        speaking_level: SkillCompetencyLevel;
+        reading_level: SkillCompetencyLevel;
+        writing_level: SkillCompetencyLevel;
+        progress_status: ProgressEvaluation;
+        progress_notes: string;
+      }
+    >
+  >({});
+
+  const batchClassStudents = useMemo(() => {
+    if (!batchClassId) return [];
+    return students
+      .filter((s) => s.current_class_id === batchClassId && s.status !== 'dropped')
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  }, [students, batchClassId]);
+
+  const evaluatedStudentIdsForBatchMonth = useMemo(() => {
+    const monthKey = batchDate ? batchDate.slice(0, 7) : currentMonthKey;
+    const set = new Set<string>();
+    assessments.forEach((a) => {
+      if (a.assessment_date?.startsWith(monthKey)) {
+        set.add(a.student_id);
+      }
+    });
+    return set;
+  }, [assessments, batchDate, currentMonthKey]);
+
+  // Auto-select first class when opening batch tab if none chosen
+  useEffect(() => {
+    if (assessmentViewTab === 'batch' && !batchClassId && displayedClasses.length > 0) {
+      setBatchClassId(displayedClasses[0].id);
+    }
+  }, [assessmentViewTab, batchClassId, displayedClasses]);
+
+  // Initialize batch rows whenever selected class changes
+  useEffect(() => {
+    if (!batchClassId) return;
+    setBatchRows((prev) => {
+      const next: typeof prev = {};
+      batchClassStudents.forEach((stu) => {
+        if (prev[stu.id]) {
+          next[stu.id] = prev[stu.id];
+        } else {
+          const alreadyDone = evaluatedStudentIdsForBatchMonth.has(stu.id);
+          next[stu.id] = {
+            selected: !alreadyDone,
+            listening_level: 'On Track',
+            speaking_level: 'On Track',
+            reading_level: 'On Track',
+            writing_level: 'On Track',
+            progress_status: 'Improved',
+            progress_notes: '',
+          };
+        }
+      });
+      return next;
+    });
+  }, [batchClassId, batchClassStudents, evaluatedStudentIdsForBatchMonth]);
+
+  const handleBatchSave = async () => {
+    if (!batchClassId || !currentBranch?.id) return;
+    const selectedStudents = batchClassStudents.filter((stu) => batchRows[stu.id]?.selected);
+    if (selectedStudents.length === 0) {
+      setNotice({ type: 'error', text: 'Select at least one student row in the batch grid to save.' });
+      return;
+    }
+
+    setBatchSaving(true);
+    setNotice(null);
+    try {
+      const payloads = selectedStudents.map((stu) => {
+        const row = batchRows[stu.id];
+        return {
+          student_id: stu.id,
+          class_id: batchClassId,
+          branch_id: currentBranch.id,
+          period: batchPeriod.trim() || 'Monthly Evaluation',
+          assessment_date: batchDate || new Date().toISOString().split('T')[0],
+          listening_score: levelToScore(row.listening_level),
+          speaking_score: levelToScore(row.speaking_level),
+          reading_score: levelToScore(row.reading_level),
+          writing_score: levelToScore(row.writing_level),
+          listening_level: row.listening_level,
+          speaking_level: row.speaking_level,
+          reading_level: row.reading_level,
+          writing_level: row.writing_level,
+          progress_status: row.progress_status,
+          progress_notes: row.progress_notes.trim() || undefined,
+          assessed_by: profile?.id,
+        };
+      });
+
+      const res = await AssessmentService.bulkCreateAssessments(payloads);
+      await loadData();
+      setNotice({
+        type: res.failedCount > 0 ? 'error' : 'success',
+        text:
+          res.failedCount > 0
+            ? `Saved ${res.savedCount} assessment(s) to Cloud DB (${res.failedCount} failed).`
+            : `Successfully saved ${res.savedCount} batch assessment(s) to Cloud DB.`,
+      });
+      // Uncheck saved rows
+      setBatchRows((prev) => {
+        const next = { ...prev };
+        selectedStudents.forEach((stu) => {
+          if (next[stu.id]) next[stu.id] = { ...next[stu.id], selected: false, progress_notes: '' };
+        });
+        return next;
+      });
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Failed to save batch assessments.' });
+    } finally {
+      setBatchSaving(false);
+    }
+  };
 
   const recentMonthOptions = useMemo(() => {
     const opts: { key: string; label: string }[] = [];
@@ -511,6 +638,21 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
             <span>Pending Students to Assess ({pendingStudents.length})</span>
           </button>
+
+          {canCreateAssessment && (
+            <button
+              type="button"
+              onClick={() => setAssessmentViewTab('batch')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                assessmentViewTab === 'batch'
+                  ? 'bg-white text-[#043264] shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[#043264]" />
+              <span>Class Batch Grid</span>
+            </button>
+          )}
         </div>
 
         {/* Month Selector for Pending Students */}
@@ -663,9 +805,264 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
       </div>
 
       {/* ==================================================================== */}
-      {/* VIEW: PENDING STUDENTS FOR TARGET MONTH (Image 2) */}
+      {/* VIEW: CLASS BATCH ASSESSMENT GRID (FAST MODE OPTION) */}
       {/* ==================================================================== */}
-      {assessmentViewTab === 'pending' ? (
+      {assessmentViewTab === 'batch' ? (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                  Select Class
+                </label>
+                <select
+                  value={batchClassId}
+                  onChange={(e) => setBatchClassId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#043264]/15 focus:border-[#043264]"
+                >
+                  <option value="">-- Choose a class --</option>
+                  {displayedClasses.map((cls) => {
+                    const count = students.filter((s) => s.current_class_id === cls.id && s.status !== 'dropped').length;
+                    return (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name} ({count} students)
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                  Assessment Period
+                </label>
+                <input
+                  type="text"
+                  value={batchPeriod}
+                  onChange={(e) => setBatchPeriod(e.target.value)}
+                  placeholder="e.g., Monthly Evaluation"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#043264]/15 focus:border-[#043264]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
+                  Assessment Date
+                </label>
+                <input
+                  type="date"
+                  value={batchDate}
+                  onChange={(e) => setBatchDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#043264]/15 focus:border-[#043264]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setBatchRows((prev) => {
+                    const next = { ...prev };
+                    batchClassStudents.forEach((stu) => {
+                      if (next[stu.id]) {
+                        next[stu.id] = {
+                          ...next[stu.id],
+                          listening_level: 'On Track',
+                          speaking_level: 'On Track',
+                          reading_level: 'On Track',
+                          writing_level: 'On Track',
+                          progress_status: 'Improved',
+                        };
+                      }
+                    });
+                    return next;
+                  });
+                }}
+                className="px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                Set All On Track
+              </button>
+              <button
+                type="button"
+                disabled={batchSaving || batchClassStudents.filter((s) => batchRows[s.id]?.selected).length === 0}
+                onClick={handleBatchSave}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {batchSaving
+                  ? 'Saving...'
+                  : `Save Selected (${batchClassStudents.filter((s) => batchRows[s.id]?.selected).length})`}
+              </button>
+            </div>
+          </div>
+
+          {!batchClassId ? (
+            <div className="p-10 text-center text-xs text-slate-500">
+              Select a class above to evaluate all enrolled students in a single grid.
+            </div>
+          ) : batchClassStudents.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-500">
+              No active students found in this class.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={
+                          batchClassStudents.length > 0 &&
+                          batchClassStudents.every((s) => batchRows[s.id]?.selected)
+                        }
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setBatchRows((prev) => {
+                            const next = { ...prev };
+                            batchClassStudents.forEach((stu) => {
+                              if (next[stu.id]) next[stu.id] = { ...next[stu.id], selected: checked };
+                            });
+                            return next;
+                          });
+                        }}
+                        className="rounded border-slate-300 text-[#043264] focus:ring-[#043264]"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3">Student</th>
+                    <th className="py-2.5 px-2">Listening</th>
+                    <th className="py-2.5 px-2">Speaking</th>
+                    <th className="py-2.5 px-2">Reading</th>
+                    <th className="py-2.5 px-2">Writing</th>
+                    <th className="py-2.5 px-2">Progress</th>
+                    <th className="py-2.5 px-3">Notes (Optional)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {batchClassStudents.map((stu) => {
+                    const row = batchRows[stu.id];
+                    if (!row) return null;
+                    const alreadyDone = evaluatedStudentIdsForBatchMonth.has(stu.id);
+                    const hasRisk =
+                      row.listening_level === 'Below Level' ||
+                      row.speaking_level === 'Below Level' ||
+                      row.reading_level === 'Below Level' ||
+                      row.writing_level === 'Below Level';
+                    return (
+                      <tr
+                        key={stu.id}
+                        className={`transition-colors ${
+                          row.selected ? (hasRisk ? 'bg-rose-50/40' : 'bg-white') : 'bg-slate-50/50 opacity-65'
+                        }`}
+                      >
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="checkbox"
+                            checked={row.selected}
+                            onChange={(e) =>
+                              setBatchRows((prev) => ({
+                                ...prev,
+                                [stu.id]: { ...prev[stu.id], selected: e.target.checked },
+                              }))
+                            }
+                            className="rounded border-slate-300 text-[#043264] focus:ring-[#043264]"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-slate-900">{stu.full_name}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="text-[10px] font-mono text-slate-500">{stu.student_code}</span>
+                            {alreadyDone && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Evaluated
+                              </span>
+                            )}
+                            {hasRisk && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                                Risk
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        {(['listening_level', 'speaking_level', 'reading_level', 'writing_level'] as const).map(
+                          (field) => (
+                            <td key={field} className="py-2.5 px-2">
+                              <select
+                                value={row[field]}
+                                onChange={(e) => {
+                                  const val = e.target.value as SkillCompetencyLevel;
+                                  setBatchRows((prev) => ({
+                                    ...prev,
+                                    [stu.id]: {
+                                      ...prev[stu.id],
+                                      selected: true,
+                                      [field]: val,
+                                      progress_status:
+                                        val === 'Below Level' ? 'Needs Attention' : prev[stu.id].progress_status,
+                                    },
+                                  }));
+                                }}
+                                className={`w-28 px-2 py-1.5 text-[11px] font-medium rounded-lg border focus:outline-none focus:border-[#043264] ${
+                                  row[field] === 'Below Level'
+                                    ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                    : row[field] === 'Above Level'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <option value="On Track">On Track</option>
+                                <option value="Above Level">Above Level</option>
+                                <option value="Below Level">Below Level</option>
+                                <option value="N/A">N/A</option>
+                              </select>
+                            </td>
+                          )
+                        )}
+                        <td className="py-2.5 px-2">
+                          <select
+                            value={row.progress_status}
+                            onChange={(e) =>
+                              setBatchRows((prev) => ({
+                                ...prev,
+                                [stu.id]: {
+                                  ...prev[stu.id],
+                                  selected: true,
+                                  progress_status: e.target.value as ProgressEvaluation,
+                                },
+                              }))
+                            }
+                            className="w-32 px-2 py-1.5 text-[11px] font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#043264]"
+                          >
+                            <option value="Improved">Improved</option>
+                            <option value="Same">Same</option>
+                            <option value="Needs Attention">Needs Attention</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="text"
+                            value={row.progress_notes}
+                            onChange={(e) =>
+                              setBatchRows((prev) => ({
+                                ...prev,
+                                [stu.id]: {
+                                  ...prev[stu.id],
+                                  selected: true,
+                                  progress_notes: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Optional teacher note..."
+                            className="w-44 px-2.5 py-1.5 text-[11px] bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#043264]"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : assessmentViewTab === 'pending' ? (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
           <div className="p-4 bg-amber-50/70 border-b border-amber-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">

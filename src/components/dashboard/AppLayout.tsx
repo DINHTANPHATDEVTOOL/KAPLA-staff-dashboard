@@ -17,7 +17,8 @@ import { SupplementaryView } from './SupplementaryView';
 import { RenewalView } from './RenewalView';
 import { ActivityLogsView } from './ActivityLogsView';
 import { AutomatedEmailsView } from './AutomatedEmailsView';
-import { DashboardNavSection, UserProfile } from '../../types';
+import { StudentProfileModal } from './StudentProfileModal';
+import { DashboardNavSection, UserProfile, Student, ClassRoom, StaffDirectoryItem } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import {
   MockStorageService,
@@ -48,6 +49,11 @@ export const AppLayout: React.FC = () => {
     pendingCareTasks: 0,
     expiringTuition: 0,
   });
+  const [quickSearchStudents, setQuickSearchStudents] = useState<Student[]>([]);
+  const [quickSearchClasses, setQuickSearchClasses] = useState<ClassRoom[]>([]);
+  const [quickSearchStaff, setQuickSearchStaff] = useState<StaffDirectoryItem[]>([]);
+  const [quickProfileStudent, setQuickProfileStudent] = useState<Student | null>(null);
+  const [initialStudentClassFilter, setInitialStudentClassFilter] = useState<string | null>(null);
 
   const isSysAdmin = profile?.system_role === 'system_admin';
   const isCM = activeRole === 'CM';
@@ -79,12 +85,17 @@ export const AppLayout: React.FC = () => {
       setPendingCount(pendingApprovals);
 
       const branchId = currentBranch?.id;
-      const [stuList, fbList, intList, taskList] = await Promise.all([
+      const [stuList, clsList, staffList, fbList, intList, taskList] = await Promise.all([
         StudentService.getStudents(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
+        StudentService.getClasses(branchId),
+        StudentService.getStaffList(branchId),
         FeedbackService.getFeedbacks(branchId),
         InterventionService.getInterventions(branchId),
         StudentService.getCareTasks(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
       ]);
+      setQuickSearchStudents(stuList);
+      setQuickSearchClasses(clsList);
+      setQuickSearchStaff(staffList);
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -182,6 +193,14 @@ export const AppLayout: React.FC = () => {
           onNavigate={setActiveSection}
           alertSummary={alertSummary}
           canViewStaffApprovals={canManageStaffAndClasses}
+          searchStudents={quickSearchStudents}
+          searchClasses={quickSearchClasses}
+          searchStaff={quickSearchStaff}
+          onQuickOpenStudent={(stu) => setQuickProfileStudent(stu)}
+          onQuickOpenClass={(clsId) => {
+            setInitialStudentClassFilter(clsId);
+            setActiveSection('students');
+          }}
         />
 
         <main key={refreshTick} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
@@ -198,7 +217,11 @@ export const AppLayout: React.FC = () => {
           )}
 
           {activeSection === 'students' && (
-            <StudentListView onNavigate={setActiveSection} />
+            <StudentListView
+              onNavigate={setActiveSection}
+              initialClassFilter={initialStudentClassFilter}
+              onClearInitialClassFilter={() => setInitialStudentClassFilter(null)}
+            />
           )}
 
           {activeSection === 'care_tasks' && (
@@ -243,6 +266,13 @@ export const AppLayout: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Global Quick Search Student Profile Modal */}
+      <StudentProfileModal
+        student={quickProfileStudent}
+        isOpen={Boolean(quickProfileStudent)}
+        onClose={() => setQuickProfileStudent(null)}
+      />
     </div>
   );
 };

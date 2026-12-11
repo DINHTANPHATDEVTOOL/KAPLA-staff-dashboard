@@ -3,15 +3,17 @@
 // Unified Slate & Oxford Navy Header with Bespoke Vector Controls
 // ==============================================================================
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   BespokeBellIcon,
   BespokeRefreshIcon,
   BespokeChevronDown,
+  BespokeSearchIcon,
+  BespokeCloseIcon,
 } from '../common/CustomIcons';
-import { DashboardNavSection } from '../../types';
+import { DashboardNavSection, Student, ClassRoom, StaffDirectoryItem } from '../../types';
 
 export interface OperationalAlertSummary {
   pendingApprovals: number;
@@ -29,6 +31,11 @@ interface TopBarProps {
   onNavigate?: (section: DashboardNavSection) => void;
   alertSummary?: OperationalAlertSummary;
   canViewStaffApprovals?: boolean;
+  searchStudents?: Student[];
+  searchClasses?: ClassRoom[];
+  searchStaff?: StaffDirectoryItem[];
+  onQuickOpenStudent?: (student: Student) => void;
+  onQuickOpenClass?: (classId: string) => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -39,6 +46,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNavigate,
   alertSummary,
   canViewStaffApprovals = false,
+  searchStudents = [],
+  searchClasses = [],
+  searchStaff = [],
+  onQuickOpenStudent,
+  onQuickOpenClass,
 }) => {
   const {
     profile,
@@ -54,6 +66,63 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Optional keyboard shortcut (Ctrl+K / Cmd+K) focuses the visible search box
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape' && searchFocused) {
+        setSearchFocused(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [searchFocused]);
+
+  const globalResults = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q) return { students: [], classes: [], staff: [], total: 0 };
+    const matchedStudents = searchStudents
+      .filter(
+        (s) =>
+          s.full_name.toLowerCase().includes(q) ||
+          (s.nickname && s.nickname.toLowerCase().includes(q)) ||
+          (s.student_code && s.student_code.toLowerCase().includes(q)) ||
+          (s.current_class?.name && s.current_class.name.toLowerCase().includes(q))
+      )
+      .slice(0, 5);
+
+    const matchedClasses = searchClasses
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.level && c.level.toLowerCase().includes(q)) ||
+          (c.main_teacher_name && c.main_teacher_name.toLowerCase().includes(q))
+      )
+      .slice(0, 4);
+
+    const matchedStaff = searchStaff
+      .filter(
+        (st) =>
+          st.full_name.toLowerCase().includes(q) ||
+          (st.email && st.email.toLowerCase().includes(q)) ||
+          (st.role && st.role.toLowerCase().includes(q))
+      )
+      .slice(0, 4);
+
+    return {
+      students: matchedStudents,
+      classes: matchedClasses,
+      staff: matchedStaff,
+      total: matchedStudents.length + matchedClasses.length + matchedStaff.length,
+    };
+  }, [globalQuery, searchStudents, searchClasses, searchStaff]);
 
   const alertItems = useMemo(() => {
     if (!alertSummary) return [];
@@ -203,6 +272,141 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right: Unified Controls */}
       <div className="flex items-center gap-2">
+        {/* Visible Global Quick Search Box (No shortcut required) */}
+        <div className="relative hidden lg:block w-64 xl:w-72">
+          <BespokeSearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={globalQuery}
+            onFocus={() => setSearchFocused(true)}
+            onChange={(e) => {
+              setGlobalQuery(e.target.value);
+              setSearchFocused(true);
+            }}
+            placeholder="Search student, class, or staff..."
+            className="w-full h-8 pl-8 pr-7 text-xs bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#043264] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#043264]/10 transition-all text-slate-800 placeholder:text-slate-400"
+          />
+          {globalQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setGlobalQuery('');
+                searchInputRef.current?.focus();
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <BespokeCloseIcon className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {searchFocused && globalQuery.trim().length > 0 && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setSearchFocused(false)} />
+              <div className="absolute right-0 mt-1.5 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden max-h-[420px] overflow-y-auto">
+                {globalResults.total === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-slate-500">
+                    No matching students, classes, or staff found for &ldquo;{globalQuery}&rdquo;.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {globalResults.students.length > 0 && (
+                      <div className="py-1.5">
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Students ({globalResults.students.length})
+                        </div>
+                        {globalResults.students.map((stu) => (
+                          <button
+                            key={stu.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchFocused(false);
+                              setGlobalQuery('');
+                              onQuickOpenStudent?.(stu);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 truncate">
+                                {stu.full_name}
+                                {stu.nickname && (
+                                  <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                                    ({stu.nickname})
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-500">
+                                {stu.student_code} • {stu.current_class?.name || 'Unassigned'}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-semibold text-[#043264] shrink-0">Profile →</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {globalResults.classes.length > 0 && (
+                      <div className="py-1.5">
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Classes ({globalResults.classes.length})
+                        </div>
+                        {globalResults.classes.map((cls) => (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchFocused(false);
+                              setGlobalQuery('');
+                              onQuickOpenClass?.(cls.id);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 font-mono truncate">{cls.name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                {cls.level || 'Cohort'} • {cls.main_teacher_name || 'Unassigned Teacher'}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-semibold text-[#043264] shrink-0">Roster →</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {globalResults.staff.length > 0 && (
+                      <div className="py-1.5">
+                        <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Staff ({globalResults.staff.length})
+                        </div>
+                        {globalResults.staff.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchFocused(false);
+                              setGlobalQuery('');
+                              onNavigate?.('branches_classes');
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 truncate">{st.full_name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">
+                                {st.role} • {st.email}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-semibold text-[#043264] shrink-0">Directory →</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
         {/* Campus Selector / Fixed Campus Pill */}
         {isSystemAdmin || availableBranches.length > 1 ? (
           <div className="relative">

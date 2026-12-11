@@ -25,6 +25,7 @@ import {
   subscribeToTableChanges,
 } from '../../lib/supabase';
 import { BespokeArrowRight } from '../common/CustomIcons';
+import * as XLSX from 'xlsx';
 
 interface OverviewViewProps {
   onNavigate: (section: DashboardNavSection) => void;
@@ -316,6 +317,161 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
     return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, 8);
   }, [students, assessments, interventions, feedbacks, careTasks, renewals]);
 
+  // Personalized "My Action Items" for the logged-in staff member
+  const myActionItems = useMemo(() => {
+    const myId = profile?.id;
+    const myNameLower = (profile?.full_name || '').trim().toLowerCase();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Determine classes & students belonging directly to this user
+    const myClassIds = new Set(
+      classes
+        .filter(
+          (c) =>
+            (myId && (c.default_hrt_id === myId || c.main_teacher_id === myId || c.ta_id === myId)) ||
+            (myNameLower &&
+              (c.default_hrt_name?.toLowerCase() === myNameLower ||
+                c.main_teacher_name?.toLowerCase() === myNameLower ||
+                c.ta_name?.toLowerCase() === myNameLower))
+        )
+        .map((c) => c.id)
+    );
+
+    const myStudents = students.filter(
+      (s) =>
+        (myId && s.assigned_hrt_id === myId) ||
+        (myNameLower && s.assigned_teacher_name?.toLowerCase() === myNameLower) ||
+        (s.current_class_id && myClassIds.has(s.current_class_id))
+    );
+    const scopeStudents = myStudents.length > 0 ? myStudents : students;
+    const isPersonalScope = myStudents.length > 0;
+
+    const evaluatedIds = new Set(
+      assessments.filter((a) => a.assessment_date?.startsWith(currentMonthKey)).map((a) => a.student_id)
+    );
+    const myPendingEval = scopeStudents.filter((s) => !evaluatedIds.has(s.id)).length;
+
+    const myOpenFeedbacks = feedbacks.filter((f) => {
+      if (f.status !== 'open' && f.status !== 'in_progress') return false;
+      if (!isPersonalScope && hasFullBranchScope) return true;
+      return (
+        (myId && (f.assigned_staff_id === myId || f.owner_id === myId)) ||
+        (myNameLower &&
+          (f.assigned_staff_name?.toLowerCase() === myNameLower ||
+            f.owner_name?.toLowerCase() === myNameLower))
+      );
+    });
+
+    const myOpenInterventions = interventions.filter((i) => {
+      if (i.status === 'verified') return false;
+      if (!isPersonalScope && hasFullBranchScope) return true;
+      return (
+        (myId && i.assigned_staff_id === myId) ||
+        (myNameLower && i.assigned_staff_name?.toLowerCase() === myNameLower)
+      );
+    });
+
+    const myExpiringTuition = scopeStudents.filter((s) => {
+      if (!s.tuition_expiry_date || s.tuition_expiry_date.startsWith('1970-01-01')) return false;
+      const exp = new Date(s.tuition_expiry_date);
+      exp.setHours(0, 0, 0, 0);
+      return Math.ceil((exp.getTime() - today.getTime()) / 86400000) <= 30;
+    }).length;
+
+    const dueSoonFeedbacks = myOpenFeedbacks.filter((f) => {
+      if (!f.due_date) return false;
+      const diff = Math.ceil((new Date(f.due_date).getTime() - today.getTime()) / 86400000);
+      return diff <= 3;
+    }).length;
+
+    return {
+      isPersonalScope,
+      scopeCount: scopeStudents.length,
+      myPendingEval,
+      myOpenFeedbackCount: myOpenFeedbacks.length,
+      dueSoonFeedbacks,
+      myOpenInterventionCount: myOpenInterventions.length,
+      myExpiringTuition,
+    };
+  }, [profile, classes, students, assessments, feedbacks, interventions, currentMonthKey, hasFullBranchScope]);
+
+  // Multi-Sheet Monthly Executive Excel Export
+  const handleExportExecutiveReport = () => {
+    const wb = XLSX.utils.book_new();
+    const evaluatedIds = new Set(
+      assessments.filter((a) => a.assessment_date?.startsWith(currentMonthKey)).map((a) => a.student_id)
+    );
+
+    // Sheet 1: Executive Summary
+    const summaryRows = [
+      { Metric: 'Campus', Value: currentBranch?.name || 'All Campuses' },
+      { Metric: 'Report Month', Value: currentMonthKey },
+      { Metric: 'Generated Date', Value: new Date().toISOString().slice(0, 10) },
+      { Metric: 'Total Active Students', Value: metrics.totalStudents },
+      { Metric: 'Active Classroom Cohorts', Value: metrics.activeCohorts },
+      { Metric: `Evaluated Students (${currentMonthKey})`, Value: metrics.evaluatedInScope },
+      { Metric: `Evaluation Completion Rate (%)`, Value: `${metrics.evalRate}%` },
+      { Metric: 'Active Academic Interventions', Value: metrics.openInterventionsCount },
+      { Metric: 'Open Parent Feedback Cases', Value: metrics.openFeedbacksCount },
+      { Metric: 'Expiring Tuition (≤30 days)', Value: metrics.expiringTuitionCount },
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), '1_Campus_Summary');
+
+    // Sheet 2: Class & Staff Evaluation Progress
+    const classRows = classes.map((cls) => {
+      const clsStudents = students.filter((s) => s.current_class_id === cls.id);
+      const clsEvaluated = clsStudents.filter((s) => evaluatedIds.has(s.id)).length;
+      const rate = clsStudents.length > 0 ? Math.round((clsEvaluated / clsStudents.length) * 100) : 0;
+      return {
+        'Class Code': cls.name,
+        Level: cls.level || '',
+        'Main Teacher': cls.main_teacher_name || 'Unassigned',
+        'Default HRT': cls.default_hrt_name || 'Unassigned',
+        'Total Students': clsStudents.length,
+        [`Evaluated (${currentMonthKey})`]: clsEvaluated,
+        Pending: clsStudents.length - clsEvaluated,
+        'Completion %': `${rate}%`,
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(classRows), '2_Class_Eval_Progress');
+
+    // Sheet 3: Academic Risk & Interventions
+    const riskRows = interventions.map((i) => ({
+      'Student Name': i.student?.full_name || '',
+      'Student ID': i.student?.student_code || '',
+      Class: i.class?.name || '',
+      Issue: i.issue_description || '',
+      'Assigned Staff': i.assigned_staff_name || 'Unassigned',
+      Status: i.status,
+      'Due Date': i.due_date || '',
+    }));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(riskRows.length > 0 ? riskRows : [{ Note: 'No active interventions' }]),
+      '3_Academic_Risk'
+    );
+
+    // Sheet 4: Tuition & Renewal Risk
+    const renewalRows = renewals.map((r) => ({
+      'Student Name': r.student?.full_name || '',
+      'Student ID': r.student?.student_code || '',
+      'Expiry Date': r.current_expiry_date,
+      'Days Remaining': r.days_remaining,
+      'Risk Level': r.risk_level,
+      Status: r.status,
+      'Assigned HRT': r.assigned_hrt_name || '',
+      Notes: r.notes || '',
+    }));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(renewalRows.length > 0 ? renewalRows : [{ Note: 'No tracked tuition renewals' }]),
+      '4_Tuition_Renewals'
+    );
+
+    XLSX.writeFile(wb, `KAPLA_Executive_Report_${currentMonthKey}.xlsx`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Executive Campus Summary Banner */}
@@ -349,6 +505,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={handleExportExecutiveReport}
+              disabled={loading}
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Export Monthly Excel
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('assessments')}
               className="px-4 py-2.5 rounded-xl bg-white text-[#043264] hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
             >
@@ -362,6 +526,77 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
               {`Care Tasks (${metrics.pendingCareTasksCount})`}
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Personalized My Action Items Strip */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {myActionItems.isPersonalScope ? 'My Action Items Today' : 'Campus Priority Action Items'}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {myActionItems.isPersonalScope
+                ? `Auto-filtered for ${profile?.full_name || 'your account'} (${myActionItems.scopeCount} assigned students)`
+                : `Live priority queue across ${currentBranch?.name || 'campus'}`}
+            </p>
+          </div>
+          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 self-start sm:self-auto">
+            {currentMonthKey} Focus
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('assessments')}
+            className="text-left p-3 rounded-lg border border-slate-200 hover:border-[#043264] hover:bg-slate-50/70 transition-colors cursor-pointer"
+          >
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pending Evaluations</div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-lg font-bold text-slate-900 tabular-nums">{myActionItems.myPendingEval}</span>
+              <span className="text-[11px] font-semibold text-[#043264]">Open Grid →</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('feedback')}
+            className="text-left p-3 rounded-lg border border-slate-200 hover:border-[#043264] hover:bg-slate-50/70 transition-colors cursor-pointer"
+          >
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Assigned Feedback</div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-lg font-bold text-slate-900 tabular-nums">{myActionItems.myOpenFeedbackCount}</span>
+              <span className="text-[11px] font-medium text-amber-700">
+                {myActionItems.dueSoonFeedbacks > 0 ? `${myActionItems.dueSoonFeedbacks} due ≤3d` : 'Review →'}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('interventions')}
+            className="text-left p-3 rounded-lg border border-slate-200 hover:border-[#043264] hover:bg-slate-50/70 transition-colors cursor-pointer"
+          >
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Open Interventions</div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-lg font-bold text-slate-900 tabular-nums">{myActionItems.myOpenInterventionCount}</span>
+              <span className="text-[11px] font-semibold text-[#043264]">Follow up →</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('renewal')}
+            className="text-left p-3 rounded-lg border border-slate-200 hover:border-[#043264] hover:bg-slate-50/70 transition-colors cursor-pointer"
+          >
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expiring Tuition (≤30d)</div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-lg font-bold text-slate-900 tabular-nums">{myActionItems.myExpiringTuition}</span>
+              <span className="text-[11px] font-semibold text-rose-700">Outreach →</span>
+            </div>
+          </button>
         </div>
       </div>
 

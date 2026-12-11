@@ -34,6 +34,7 @@
     "test:5accounts": "tsx scripts/test_5_accounts_data_exchange.ts",
     "test:assign": "tsx scripts/test_bulk_assign_teacher_cloud.ts",
     "test:crosssync": "tsx scripts/test_cross_page_cross_account_sync.ts",
+    "test:upgrades": "tsx scripts/test_productivity_upgrades_cloud.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -41,7 +42,8 @@
     "lucide-react": "^0.475.0",
     "nodemailer": "^10.5.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",

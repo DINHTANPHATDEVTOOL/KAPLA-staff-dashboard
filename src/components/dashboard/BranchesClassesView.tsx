@@ -21,9 +21,9 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Branch, ClassRoom, StaffDirectoryItem, StaffRole, ALL_STAFF_ROLES, ROLE_LABELS } from '../../types';
+import { Branch, ClassRoom, StaffDirectoryItem, StaffRole, ALL_STAFF_ROLES, ROLE_LABELS, Student, StudentAssessment } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { StudentService, subscribeToTableChanges } from '../../lib/supabase';
+import { StudentService, AssessmentService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const BranchesClassesView: React.FC = () => {
   const { currentBranch, profile, activeRole } = useAuth();
@@ -37,6 +37,8 @@ export const BranchesClassesView: React.FC = () => {
 
   const [staffList, setStaffList] = useState<StaffDirectoryItem[]>([]);
   const [classes, setClasses] = useState<ClassRoom[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchStaff, setSearchStaff] = useState('');
   const [searchClass, setSearchClass] = useState('');
@@ -79,18 +81,55 @@ export const BranchesClassesView: React.FC = () => {
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [staffData, classData] = await Promise.all([
+      const [staffData, classData, studentData, assessData] = await Promise.all([
         StudentService.getStaffList(branchId),
         StudentService.getClasses(branchId),
+        StudentService.getStudents(branchId, profile?.id, isSysAdmin, true),
+        AssessmentService.getAssessments(branchId),
       ]);
       setStaffList(staffData);
       setClasses(classData);
+      setStudents(studentData);
+      setAssessments(assessData);
     } catch (err) {
       console.error('Failed to load staff & classes:', err);
     } finally {
       setLoading(false);
     }
-  }, [currentBranch?.id]);
+  }, [currentBranch?.id, profile?.id, isSysAdmin]);
+
+  const currentMonthKey = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const staffWorkloadMap = useMemo(() => {
+    const evaluatedIds = new Set(
+      assessments.filter((a) => a.assessment_date?.startsWith(currentMonthKey)).map((a) => a.student_id)
+    );
+    const map = new Map<string, { classCount: number; studentCount: number; evaluatedCount: number; evalRate: number }>();
+    staffList.forEach((st) => {
+      const assignedClassSet = new Set((st.assigned_classes || []).map((n) => n.toLowerCase()));
+      const stNameLower = st.full_name.trim().toLowerCase();
+      const matchedStudents = students.filter((s) => {
+        if (s.status === 'dropped') return false;
+        const clsName = s.current_class?.name?.toLowerCase() || '';
+        const matchByClass = clsName && assignedClassSet.has(clsName);
+        const matchByHrt = st.is_auth_profile && s.assigned_hrt_id === st.id;
+        const matchByTeacher = s.assigned_teacher_name?.trim().toLowerCase() === stNameLower;
+        return matchByClass || matchByHrt || matchByTeacher;
+      });
+      const evalCount = matchedStudents.filter((s) => evaluatedIds.has(s.id)).length;
+      const rate = matchedStudents.length > 0 ? Math.round((evalCount / matchedStudents.length) * 100) : 0;
+      map.set(st.id, {
+        classCount: st.assigned_classes?.length || 0,
+        studentCount: matchedStudents.length,
+        evaluatedCount: evalCount,
+        evalRate: rate,
+      });
+    });
+    return map;
+  }, [staffList, students, assessments, currentMonthKey]);
 
   useEffect(() => {
     loadData();
@@ -98,11 +137,15 @@ export const BranchesClassesView: React.FC = () => {
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
     const unsubSuppMeta = subscribeToTableChanges('supplementary_sessions', loadData);
+    const unsubStudents = subscribeToTableChanges('students', loadData);
+    const unsubAssess = subscribeToTableChanges('student_assessments', loadData);
     return () => {
       unsubClasses();
       unsubProfiles();
       unsubMemberships();
       unsubSuppMeta();
+      unsubStudents();
+      unsubAssess();
     };
   }, [loadData]);
 
@@ -408,6 +451,7 @@ export const BranchesClassesView: React.FC = () => {
                     <th className="py-3 px-4">Role</th>
                     <th className="py-3 px-4">Email</th>
                     <th className="py-3 px-4">Assigned Classes</th>
+                    <th className="py-3 px-4">Workload ({currentMonthKey})</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -452,6 +496,38 @@ export const BranchesClassesView: React.FC = () => {
                         ) : (
                           <span className="text-slate-400 font-medium">—</span>
                         )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {(() => {
+                          const wl = staffWorkloadMap.get(staff.id);
+                          if (!wl || wl.studentCount === 0) {
+                            return <span className="text-slate-400 text-[11px]">0 students</span>;
+                          }
+                          return (
+                            <div className="min-w-[125px] space-y-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-semibold text-slate-800 tabular-nums">
+                                  {wl.studentCount} stu
+                                </span>
+                                <span className="text-slate-500 tabular-nums">
+                                  {wl.evaluatedCount}/{wl.studentCount} ({wl.evalRate}%)
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${
+                                    wl.evalRate >= 80
+                                      ? 'bg-emerald-500'
+                                      : wl.evalRate >= 40
+                                      ? 'bg-[#043264]'
+                                      : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${Math.min(100, wl.evalRate)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         {canManage ? (
