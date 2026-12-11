@@ -5636,6 +5636,77 @@ export const AssessmentService = {
     }
     return { savedCount, failedCount };
   },
+
+  async updateAssessment(
+    id: string,
+    updates: Partial<
+      Pick<
+        StudentAssessment,
+        | 'period'
+        | 'assessment_date'
+        | 'listening_score'
+        | 'speaking_score'
+        | 'reading_score'
+        | 'writing_score'
+        | 'listening_level'
+        | 'speaking_level'
+        | 'reading_level'
+        | 'writing_level'
+        | 'progress_status'
+        | 'strengths'
+        | 'weaknesses'
+        | 'progress_notes'
+      >
+    >
+  ): Promise<StudentAssessment> {
+    if (realSupabase) {
+      const nowIso = new Date().toISOString();
+      const basePatch: Record<string, any> = { updated_at: nowIso };
+      if (updates.period !== undefined) basePatch.period = updates.period;
+      if (updates.assessment_date !== undefined) basePatch.assessment_date = updates.assessment_date;
+      if (updates.listening_score !== undefined) basePatch.listening_score = updates.listening_score;
+      if (updates.speaking_score !== undefined) basePatch.speaking_score = updates.speaking_score;
+      if (updates.reading_score !== undefined) basePatch.reading_score = updates.reading_score;
+      if (updates.writing_score !== undefined) basePatch.writing_score = updates.writing_score;
+      if (updates.strengths !== undefined) basePatch.strengths = updates.strengths || null;
+      if (updates.weaknesses !== undefined) basePatch.weaknesses = updates.weaknesses || null;
+      if (updates.progress_notes !== undefined) basePatch.progress_notes = updates.progress_notes || null;
+
+      const extendedPatch: Record<string, any> = { ...basePatch };
+      if (updates.listening_level !== undefined) extendedPatch.listening_level = updates.listening_level;
+      if (updates.speaking_level !== undefined) extendedPatch.speaking_level = updates.speaking_level;
+      if (updates.reading_level !== undefined) extendedPatch.reading_level = updates.reading_level;
+      if (updates.writing_level !== undefined) extendedPatch.writing_level = updates.writing_level;
+      if (updates.progress_status !== undefined) extendedPatch.progress_status = updates.progress_status;
+
+      let res = await realSupabase
+        .from('student_assessments')
+        .update(extendedPatch)
+        .eq('id', id)
+        .select('*, student:students(*), class:classes(*)')
+        .single();
+
+      if (res.error && (res.error.message.includes('column') || res.error.code === 'PGRST204')) {
+        res = await realSupabase
+          .from('student_assessments')
+          .update(basePatch)
+          .eq('id', id)
+          .select('*, student:students(*), class:classes(*)')
+          .single();
+      }
+
+      if (res.error) throw res.error;
+      return {
+        ...res.data,
+        student: sanitizeJoinedStudent(res.data?.student),
+      };
+    }
+
+    const existing = MockStorageService.getAssessments().find((a) => a.id === id);
+    if (!existing) throw new Error('Assessment not found');
+    const updated = { ...existing, ...updates, updated_at: new Date().toISOString() };
+    return updated;
+  },
 };
 
 export const InterventionService = {

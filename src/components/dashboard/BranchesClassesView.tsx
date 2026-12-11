@@ -160,6 +160,40 @@ export const BranchesClassesView: React.FC = () => {
     setSchedule(cls.schedule || '');
   };
 
+  // Export Attendance / Class Roster (.xlsx) for a single class
+  const handleExportClassRoster = async (cls: ClassRoom) => {
+    const classStudents = students
+      .filter((s) => s.current_class_id === cls.id && s.status !== 'dropped')
+      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+
+    const XLSX = await import('xlsx');
+    const rows =
+      classStudents.length > 0
+        ? classStudents.map((s, idx) => ({
+            'No.': idx + 1,
+            'Student ID': s.student_code,
+            'Full Name': s.full_name,
+            Nickname: s.nickname || '',
+            Birthdate: s.date_of_birth || '',
+            'Parent Name': s.parent_name || '',
+            'Parent Phone': s.parent_phone || '',
+            'Tuition Expiry':
+              s.tuition_expiry_date && !s.tuition_expiry_date.startsWith('1970-01-01')
+                ? s.tuition_expiry_date
+                : 'N/A',
+            'Assigned HRT': s.assigned_hrt?.full_name || cls.default_hrt_name || 'N/A',
+            'Attendance / Notes': '',
+          }))
+        : [{ Note: `No active students currently enrolled in ${cls.name}` }];
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, cls.name.slice(0, 31));
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `KAPLA_Roster_${cls.name.replace(/[^a-zA-Z0-9_-]/g, '_')}_${dateStr}.xlsx`);
+    showToast(`Exported roster for ${cls.name} (${classStudents.length} students).`, 'success');
+  };
+
   // Open Add Class Modal
   const handleOpenAddClass = () => {
     setIsAddingClass(true);
@@ -650,19 +684,27 @@ export const BranchesClassesView: React.FC = () => {
                         <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600">
                           {cls.schedule || '—'}
                         </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {canManage ? (
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => handleOpenEditClass(cls)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#026fd7] hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-all"
+                              onClick={() => handleExportClassRoster(cls)}
+                              title="Export class student roster to Excel (.xlsx)"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#043264] hover:bg-slate-50 border border-slate-200 hover:border-[#043264]/40 rounded-lg transition-all cursor-pointer"
                             >
-                              <Pencil className="w-3 h-3" />
-                              Edit
+                              Roster
                             </button>
-                          ) : (
-                            <span className="text-slate-300 text-[11px]">—</span>
-                          )}
+                            {canManage && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditClass(cls)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#026fd7] hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-all cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                Edit
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );

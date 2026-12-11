@@ -248,6 +248,93 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
   const [filterClassForSelect, setFilterClassForSelect] = useState<string>('');
   const [isChangingStudent, setIsChangingStudent] = useState<boolean>(false);
 
+  // Modal Edit Existing Assessment state
+  const [editingAssessment, setEditingAssessment] = useState<StudentAssessment | null>(null);
+  const [editSaving, setEditSaving] = useState<boolean>(false);
+  const [editForm, setEditForm] = useState<{
+    period: string;
+    assessment_date: string;
+    progress_status: ProgressEvaluation;
+    listening_level: SkillCompetencyLevel;
+    speaking_level: SkillCompetencyLevel;
+    reading_level: SkillCompetencyLevel;
+    writing_level: SkillCompetencyLevel;
+    strengths: string;
+    weaknesses: string;
+    progress_notes: string;
+  }>({
+    period: '',
+    assessment_date: '',
+    progress_status: 'Improved',
+    listening_level: 'On Track',
+    speaking_level: 'On Track',
+    reading_level: 'On Track',
+    writing_level: 'On Track',
+    strengths: '',
+    weaknesses: '',
+    progress_notes: '',
+  });
+
+  const scoreToLevel = (score?: number, explicit?: SkillCompetencyLevel): SkillCompetencyLevel => {
+    if (explicit) return explicit;
+    if (score === undefined || score === null) return 'N/A';
+    if (score >= 4.5) return 'Above Level';
+    if (score < 3) return 'Below Level';
+    return 'On Track';
+  };
+
+  const handleOpenEditAssessment = (a: StudentAssessment) => {
+    setEditingAssessment(a);
+    setEditForm({
+      period: a.period || '',
+      assessment_date: a.assessment_date || new Date().toISOString().split('T')[0],
+      progress_status:
+        (a.progress_status as ProgressEvaluation) || (a.has_academic_risk ? 'Needs Attention' : 'Improved'),
+      listening_level: scoreToLevel(a.listening_score, a.listening_level),
+      speaking_level: scoreToLevel(a.speaking_score, a.speaking_level),
+      reading_level: scoreToLevel(a.reading_score, a.reading_level),
+      writing_level: scoreToLevel(a.writing_score, a.writing_level),
+      strengths: a.strengths || '',
+      weaknesses: a.weaknesses || '',
+      progress_notes: a.progress_notes || '',
+    });
+  };
+
+  const handleSaveEditAssessment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAssessment) return;
+    setEditSaving(true);
+    setNotice(null);
+    try {
+      await AssessmentService.updateAssessment(editingAssessment.id, {
+        period: editForm.period.trim() || editingAssessment.period,
+        assessment_date: editForm.assessment_date || editingAssessment.assessment_date,
+        listening_score: levelToScore(editForm.listening_level),
+        speaking_score: levelToScore(editForm.speaking_level),
+        reading_score: levelToScore(editForm.reading_level),
+        writing_score: levelToScore(editForm.writing_level),
+        listening_level: editForm.listening_level,
+        speaking_level: editForm.speaking_level,
+        reading_level: editForm.reading_level,
+        writing_level: editForm.writing_level,
+        progress_status: editForm.progress_status,
+        strengths: editForm.strengths.trim() || undefined,
+        weaknesses: editForm.weaknesses.trim() || undefined,
+        progress_notes: editForm.progress_notes.trim() || undefined,
+      });
+      setEditingAssessment(null);
+      await loadData();
+      setNotice({
+        type: 'success',
+        text: `Updated assessment for ${editingAssessment.student?.full_name || 'student'} in Cloud DB.`,
+      });
+    } catch (err: any) {
+      setNotice({ type: 'error', text: err?.message || 'Failed to update assessment.' });
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const [form, setForm] = useState<{
     student_id: string;
     class_id: string;
@@ -1310,6 +1397,17 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                         {/* Actions */}
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            {canCreateAssessment && (
+                              <button
+                                type="button"
+                                title="Edit Assessment"
+                                onClick={() => handleOpenEditAssessment(a)}
+                                className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-[#043264] bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                            )}
+
                             {studentObj && (
                               <button
                                 type="button"
@@ -1472,6 +1570,16 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                     </span>
 
                     <div className="inline-flex items-center gap-2">
+                      {canCreateAssessment && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditAssessment(a)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:border-[#043264] hover:text-[#043264] transition-colors cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      )}
+
                       {studentObj && (
                         <button
                           type="button"
@@ -1761,6 +1869,152 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                   {submitting
                     ? ('Saving...')
                     : ('Save Assessment')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* EDIT EXISTING ASSESSMENT MODAL */}
+      {/* ==================================================================== */}
+      {editingAssessment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Edit Competency Assessment</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {editingAssessment.student?.full_name || 'Student'} • {editingAssessment.class?.name || 'Cohort'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAssessment(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditAssessment} className="space-y-4 pt-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Period</label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.period}
+                    onChange={(e) => setEditForm((p) => ({ ...p, period: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#043264]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Assessment Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={editForm.assessment_date}
+                    onChange={(e) => setEditForm((p) => ({ ...p, assessment_date: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#043264]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    { key: 'listening_level', label: 'Listening' },
+                    { key: 'speaking_level', label: 'Speaking' },
+                    { key: 'reading_level', label: 'Reading' },
+                    { key: 'writing_level', label: 'Writing' },
+                  ] as const
+                ).map((skill) => (
+                  <div key={skill.key}>
+                    <label className="block font-semibold text-slate-700 mb-1">{skill.label}</label>
+                    <select
+                      value={editForm[skill.key]}
+                      onChange={(e) =>
+                        setEditForm((p) => ({
+                          ...p,
+                          [skill.key]: e.target.value as SkillCompetencyLevel,
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-[#043264]"
+                    >
+                      <option value="Above Level">Above Level</option>
+                      <option value="On Track">On Track</option>
+                      <option value="Below Level">Below Level</option>
+                      <option value="N/A">N/A</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Overall Progress</label>
+                <select
+                  value={editForm.progress_status}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, progress_status: e.target.value as ProgressEvaluation }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-[#043264]"
+                >
+                  <option value="Improved">Improved</option>
+                  <option value="Same">Same</option>
+                  <option value="Needs Attention">Needs Attention</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Strengths</label>
+                  <input
+                    type="text"
+                    value={editForm.strengths}
+                    onChange={(e) => setEditForm((p) => ({ ...p, strengths: e.target.value }))}
+                    placeholder="Optional..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#043264]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Focus Areas / Weaknesses</label>
+                  <input
+                    type="text"
+                    value={editForm.weaknesses}
+                    onChange={(e) => setEditForm((p) => ({ ...p, weaknesses: e.target.value }))}
+                    placeholder="Optional..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#043264]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Teacher Progress Notes</label>
+                <textarea
+                  rows={3}
+                  value={editForm.progress_notes}
+                  onChange={(e) => setEditForm((p) => ({ ...p, progress_notes: e.target.value }))}
+                  placeholder="Teacher comments and recommendations..."
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-none focus:border-[#043264]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingAssessment(null)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] disabled:opacity-50 cursor-pointer"
+                >
+                  {editSaving ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>

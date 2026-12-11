@@ -517,6 +517,28 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
         </div>`
       : `<div class="note-box">No monthly assessment has been recorded yet for this student.</div>`
   }
+  ${
+    assessments.length > 1
+      ? `<h3>Monthly Competency Progress Trend (Recent ${Math.min(6, assessments.length)} Evaluations)</h3>
+         <table>
+           <thead><tr><th>Date</th><th>Period</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
+           <tbody>${assessments
+             .slice(0, 6)
+             .reverse()
+             .map(
+               (a) =>
+                 `<tr><td>${esc(a.assessment_date)}</td><td>${esc(a.period)}</td><td>${esc(
+                   a.listening_level || a.listening_score
+                 )}</td><td>${esc(a.speaking_level || a.speaking_score)}</td><td>${esc(
+                   a.reading_level || a.reading_score
+                 )}</td><td>${esc(a.writing_level || a.writing_score)}</td><td><strong>${esc(
+                   a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'On Track')
+                 )}</strong></td></tr>`
+             )
+             .join('')}</tbody>
+         </table>`
+      : ''
+  }
   <h3>Supplementary Tutoring Summary</h3>
   <div class="note-box">${tutorSessions.length > 0 ? `${tutorSessions.length} supplementary tutoring session(s) logged.` : 'No supplementary sessions required at this time.'}</div>
   <div class="footer">
@@ -751,6 +773,74 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             </span>
           )}
         </div>
+
+        {/* ================================================================== */}
+        {/* MONTHLY PROGRESS TREND MATRIX (RECENT 6 EVALUATIONS) */}
+        {/* ================================================================== */}
+        {assessments.length > 1 && (
+          <div className="px-5 py-3 bg-white border-b border-slate-200">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                Monthly Competency Trend (Recent {Math.min(6, assessments.length)} Evaluations)
+              </span>
+              <span className="text-[10px] text-slate-400">Oldest → Latest</span>
+            </div>
+            <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <table className="w-full text-left text-[11px]">
+                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] border-b border-slate-200">
+                  <tr>
+                    <th className="py-1.5 px-2.5">Date / Period</th>
+                    <th className="py-1.5 px-2">Listening</th>
+                    <th className="py-1.5 px-2">Speaking</th>
+                    <th className="py-1.5 px-2">Reading</th>
+                    <th className="py-1.5 px-2">Writing</th>
+                    <th className="py-1.5 px-2.5 text-right">Progress</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[...assessments]
+                    .slice(0, 6)
+                    .reverse()
+                    .map((a) => {
+                      const renderSkill = (lvl?: string, score?: number) => {
+                        const label =
+                          lvl ||
+                          (score !== undefined
+                            ? score >= 4.5
+                              ? 'Above Level'
+                              : score < 3
+                              ? 'Below Level'
+                              : 'On Track'
+                            : 'N/A');
+                        const cls =
+                          label === 'Below Level'
+                            ? 'text-rose-700 font-semibold'
+                            : label === 'Above Level'
+                            ? 'text-emerald-700 font-semibold'
+                            : 'text-slate-700';
+                        return <span className={cls}>{label}</span>;
+                      };
+                      return (
+                        <tr key={a.id} className="hover:bg-slate-50/60">
+                          <td className="py-1.5 px-2.5 font-medium text-slate-800 whitespace-nowrap">
+                            <span className="font-mono text-[10px] text-slate-500 mr-1.5">{a.assessment_date}</span>
+                            {a.period}
+                          </td>
+                          <td className="py-1.5 px-2">{renderSkill(a.listening_level, a.listening_score)}</td>
+                          <td className="py-1.5 px-2">{renderSkill(a.speaking_level, a.speaking_score)}</td>
+                          <td className="py-1.5 px-2">{renderSkill(a.reading_level, a.reading_score)}</td>
+                          <td className="py-1.5 px-2">{renderSkill(a.writing_level, a.writing_score)}</td>
+                          <td className="py-1.5 px-2.5 text-right font-semibold text-[#043264]">
+                            {a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'On Track')}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* ================================================================== */}
         {/* LATEST 4-SKILL COMPETENCY SNAPSHOT (Cambridge & Oxford Quality) */}
