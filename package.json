@@ -35,6 +35,7 @@
     "test:assign": "tsx scripts/test_bulk_assign_teacher_cloud.ts",
     "test:crosssync": "tsx scripts/test_cross_page_cross_account_sync.ts",
     "test:upgrades": "tsx scripts/test_productivity_upgrades_cloud.ts",
+    "test:otp": "tsx scripts/test_password_otp_cloud.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

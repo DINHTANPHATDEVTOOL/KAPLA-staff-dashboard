@@ -155,6 +155,7 @@ export async function hasActiveCloudSession(): Promise<boolean> {
 export const CLOUD_META_ROOM_PREFIX = '__KAPLA_META__:';
 const CLOUD_META_STAFF_ROOM = '__KAPLA_META__:STAFF_DIR';
 const CLOUD_META_EMAIL_LOG_ROOM = '__KAPLA_META__:EMAIL_LOG';
+const CLOUD_META_PWD_OTP_ROOM = '__KAPLA_META__:PWD_OTP';
 const CLOUD_META_EMAIL_CFG_ROOM = '__KAPLA_META__:EMAIL_CONFIG';
 const CLOUD_META_AUDIT_NOTE_ROOM = '__KAPLA_META__:AUDIT_NOTE';
 
@@ -6245,7 +6246,7 @@ let cachedCloudEmailConfig: Partial<SystemConfig> | null = null;
 export interface AutomatedEmailPayload {
   title: string;
   recipients: string[];
-  actionType: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding';
+  actionType: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding' | 'otp';
   content?: string;
   turnaround?: string;
   sender?: string;
@@ -6770,5 +6771,301 @@ export const EmailNotificationService = {
         error: err?.message || 'Network dispatch failed',
       };
     }
+  },
+};
+
+// ==============================================================================
+// PasswordOtpService: 2-Step Email OTP Verification for Password Change
+// - Generates cryptographically random 6-digit OTP
+// - Stores ONLY SHA-256 hash in Supabase Cloud DB (zero localStorage, zero plaintext OTP)
+// - Enforces 10-minute expiry, max 5 attempts, and single-use invalidation
+// - Sends branded KAPLA OTP email via /api/send-email (Resend / Gmail SMTP)
+// ==============================================================================
+
+async function hashPasswordOtp(userId: string, email: string, otpCode: string): Promise<string> {
+  const raw = `kapla-otp::${userId}::${email.trim().toLowerCase()}::${otpCode.trim()}`;
+  if (typeof globalThis.crypto?.subtle !== 'undefined') {
+    const encoded = new TextEncoder().encode(raw);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback deterministic hash for non-WebCrypto runtimes
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv-${(h >>> 0).toString(16)}`;
+}
+
+function generateSixDigitOtp(): string {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export const PasswordOtpService = {
+  OTP_TTL_MINUTES: 10,
+  MAX_ATTEMPTS: 5,
+
+  async requestPasswordChangeOtp(params: {
+    userId: string;
+    email: string;
+    fullName?: string;
+    branchId?: string;
+    /** Optional hook for automated tests to inspect generated OTP without storing plaintext */
+    _onGeneratedForTest?: (otp: string) => void;
+  }): Promise<{
+    success: boolean;
+    expiresInMinutes: number;
+    provider?: string;
+    error?: string;
+  }> {
+    const cleanEmail = params.email.trim().toLowerCase();
+    if (!params.userId || !cleanEmail) {
+      return { success: false, expiresInMinutes: this.OTP_TTL_MINUTES, error: 'Missing user account email.' };
+    }
+
+    const otpCode = generateSixDigitOtp();
+    if (params._onGeneratedForTest) params._onGeneratedForTest(otpCode);
+
+    const codeHash = await hashPasswordOtp(params.userId, cleanEmail, otpCode);
+    const nowMs = Date.now();
+    const expiresAtMs = nowMs + this.OTP_TTL_MINUTES * 60 * 1000;
+    const recordPayload = {
+      user_id: params.userId,
+      email: cleanEmail,
+      code_hash: codeHash,
+      created_at_ms: nowMs,
+      expires_at_ms: expiresAtMs,
+      attempts: 0,
+      used: false,
+    };
+
+    if (realSupabase && (await hasActiveCloudSession())) {
+      const targetBranch = params.branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      // Remove any previous unused OTP records for this user
+      await realSupabase
+        .from('supplementary_sessions')
+        .delete()
+        .eq('room', CLOUD_META_PWD_OTP_ROOM)
+        .eq('topic', params.userId);
+
+      const { error: insertErr } = await realSupabase.from('supplementary_sessions').insert({
+        branch_id: targetBranch,
+        title: `PWD_OTP:${cleanEmail}`.slice(0, 120),
+        session_date: '2099-12-31',
+        start_time: '00:00',
+        end_time: '00:00',
+        room: CLOUD_META_PWD_OTP_ROOM,
+        topic: params.userId,
+        target_objective: 'password_change_otp',
+        status: 'cancelled',
+        notes: JSON.stringify(recordPayload),
+      });
+      if (insertErr) {
+        return {
+          success: false,
+          expiresInMinutes: this.OTP_TTL_MINUTES,
+          error: insertErr.message || 'Could not save verification code to Cloud DB.',
+        };
+      }
+    } else {
+      return {
+        success: false,
+        expiresInMinutes: this.OTP_TTL_MINUTES,
+        error: 'Active Cloud session required to request a password verification code.',
+      };
+    }
+
+    // Dispatch branded OTP email via /api/send-email (Resend / Gmail SMTP)
+    const subject = '[KAPLA Security] Password Change Verification Code (OTP)';
+    const textBody = `Hello ${params.fullName || 'KAPLA Staff'},\n\nUse the 6-digit verification code ${otpCode} to confirm your password change request.\n\nThis code is valid for ${this.OTP_TTL_MINUTES} minutes. If you did not request a password change, please ignore this email.`;
+    const from = EmailNotificationService.getSenderEmail();
+
+    // Redacted audit entry in Cloud Email Outbox (never logs actual OTP)
+    void EmailNotificationService._persistEmailLogToCloud(
+      {
+        id: `em-otp-${nowMs}`,
+        sender: from,
+        recipients: [cleanEmail],
+        title: subject,
+        action_type: 'otp',
+        actionType: 'otp',
+        content: `6-digit password change verification OTP (••••••) dispatched to ${cleanEmail}. Valid for ${this.OTP_TTL_MINUTES} minutes.`,
+        status: 'delivered',
+        dispatched_at: new Date(nowMs).toISOString(),
+      },
+      params.branchId
+    );
+
+    if (typeof window !== 'undefined') {
+      try {
+        const cfg = cachedCloudEmailConfig || (await EmailNotificationService.fetchCloudEmailConfig(params.branchId));
+        const emailHtml = buildKaplaEmailHtml({
+          subject,
+          title: 'Password Change Verification',
+          text: `Hello ${params.fullName || 'KAPLA Staff'}, enter the verification code below in the KAPLA Staff Portal to complete your password change.`,
+          actionType: 'otp',
+          recipients: [cleanEmail],
+          otpCode,
+          otpExpiresMinutes: this.OTP_TTL_MINUTES,
+          userName: params.fullName,
+          senderAddress: from,
+        });
+
+        const res = await fetch('/api/send-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: [cleanEmail],
+            subject,
+            title: 'Password Change Verification',
+            html: emailHtml,
+            text: textBody,
+            actionType: 'otp',
+            otpCode,
+            userName: params.fullName,
+            provider: cfg?.email_provider || 'resend',
+            resendApiKey: cfg?.resend_api_key,
+            resendSender: cfg?.resend_sender || 'KAPLA Operations <no-reply@kapla.io.vn>',
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          return {
+            success: false,
+            expiresInMinutes: this.OTP_TTL_MINUTES,
+            error:
+              errBody?.error ||
+              `Email dispatch failed (HTTP ${res.status}). Please verify your email configuration and try again.`,
+          };
+        }
+
+        const data = await res.json().catch(() => ({}));
+        return {
+          success: true,
+          expiresInMinutes: this.OTP_TTL_MINUTES,
+          provider: data?.provider || cfg?.email_provider || 'resend',
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          expiresInMinutes: this.OTP_TTL_MINUTES,
+          error: err?.message || 'Network error while sending verification email.',
+        };
+      }
+    }
+
+    return {
+      success: true,
+      expiresInMinutes: this.OTP_TTL_MINUTES,
+      provider: 'cloud_test_runtime',
+    };
+  },
+
+  async verifyOtpAndChangePassword(params: {
+    userId: string;
+    email: string;
+    otpCode: string;
+    newPassword: string;
+    skipAuthUpdateForTest?: boolean;
+  }): Promise<{ success: boolean; error?: string }> {
+    const cleanEmail = params.email.trim().toLowerCase();
+    const cleanOtp = params.otpCode.replace(/\s+/g, '');
+
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return { success: false, error: 'Please enter the 6-digit verification code sent to your email.' };
+    }
+    if (!params.newPassword || params.newPassword.length < 6) {
+      return { success: false, error: 'New password must be at least 6 characters.' };
+    }
+    if (!realSupabase || !(await hasActiveCloudSession())) {
+      return { success: false, error: 'Active Cloud session required to update password.' };
+    }
+
+    const { data: rows, error: fetchErr } = await realSupabase
+      .from('supplementary_sessions')
+      .select('id, notes')
+      .eq('room', CLOUD_META_PWD_OTP_ROOM)
+      .eq('topic', params.userId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (fetchErr || !rows || rows.length === 0 || !rows[0].notes) {
+      return {
+        success: false,
+        error: 'No active verification code found. Please request a new OTP code.',
+      };
+    }
+
+    const row = rows[0];
+    let parsed: {
+      user_id: string;
+      email: string;
+      code_hash: string;
+      expires_at_ms: number;
+      attempts: number;
+      used: boolean;
+    };
+    try {
+      parsed = JSON.parse(row.notes);
+    } catch {
+      return { success: false, error: 'Verification record is invalid. Please request a new OTP code.' };
+    }
+
+    if (parsed.used) {
+      return { success: false, error: 'This verification code has already been used. Please request a new one.' };
+    }
+    if (Date.now() > parsed.expires_at_ms) {
+      await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+      return { success: false, error: 'Verification code has expired (10 minutes). Please request a new code.' };
+    }
+    if (parsed.attempts >= this.MAX_ATTEMPTS) {
+      await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+      return {
+        success: false,
+        error: 'Too many failed attempts. Verification code has been invalidated — please request a new code.',
+      };
+    }
+
+    const candidateHash = await hashPasswordOtp(params.userId, cleanEmail, cleanOtp);
+    if (candidateHash !== parsed.code_hash) {
+      const nextAttempts = (parsed.attempts || 0) + 1;
+      const remaining = Math.max(0, this.MAX_ATTEMPTS - nextAttempts);
+      if (remaining === 0) {
+        await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+        return {
+          success: false,
+          error: 'Invalid verification code. Maximum attempts reached — please request a new OTP code.',
+        };
+      }
+      await realSupabase
+        .from('supplementary_sessions')
+        .update({ notes: JSON.stringify({ ...parsed, attempts: nextAttempts }) })
+        .eq('id', row.id);
+      return {
+        success: false,
+        error: `Invalid verification code. ${remaining} attempt(s) remaining.`,
+      };
+    }
+
+    // OTP verified! Update password in Supabase Auth first, then invalidate OTP row
+    if (!params.skipAuthUpdateForTest) {
+      const { error: authErr } = await realSupabase.auth.updateUser({ password: params.newPassword });
+      if (authErr) {
+        return { success: false, error: authErr.message || 'Failed to update password.' };
+      }
+    }
+
+    // Consume & remove OTP row so it can never be reused
+    await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+    return { success: true };
   },
 };

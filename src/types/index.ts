@@ -122,8 +122,8 @@ export interface EmailDispatchLogEntry {
   sender: string;
   recipients: string[];
   title: string;
-  action_type: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding';
-  actionType: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding';
+  action_type: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding' | 'otp';
+  actionType: 'reminder' | 'feedback' | 'renewal' | 'intervention' | 'test' | 'onboarding' | 'otp';
   content?: string;
   turnaround?: string;
   status: 'delivered' | 'pending' | 'failed';
