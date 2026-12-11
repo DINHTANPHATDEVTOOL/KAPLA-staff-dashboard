@@ -2,23 +2,12 @@
 // KAPLA Staff Dashboard — AppLayout (Dashboard Container)
 // ==============================================================================
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Sidebar } from './Sidebar';
 import { TopBar, OperationalAlertSummary } from './TopBar';
 import { OverviewView } from './OverviewView';
-import { StaffApprovalView } from './StaffApprovalView';
-import { BranchesClassesView } from './BranchesClassesView';
-import { StudentListView } from './StudentListView';
-import { CareTasksView } from './CareTasksView';
-import { AssessmentsView } from './AssessmentsView';
-import { InterventionsView } from './InterventionsView';
-import { FeedbackView } from './FeedbackView';
-import { SupplementaryView } from './SupplementaryView';
-import { RenewalView } from './RenewalView';
-import { ActivityLogsView } from './ActivityLogsView';
-import { AutomatedEmailsView } from './AutomatedEmailsView';
 import { StudentProfileModal } from './StudentProfileModal';
-import { DashboardNavSection, UserProfile, Student, ClassRoom, StaffDirectoryItem } from '../../types';
+import { DashboardNavSection, Student, ClassRoom, StaffDirectoryItem } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import {
   MockStorageService,
@@ -28,7 +17,40 @@ import {
   FeedbackService,
   InterventionService,
 } from '../../lib/supabase';
-import { Construction, Shield } from 'lucide-react';
+
+const StaffApprovalView = lazy(() =>
+  import('./StaffApprovalView').then((m) => ({ default: m.StaffApprovalView }))
+);
+const BranchesClassesView = lazy(() =>
+  import('./BranchesClassesView').then((m) => ({ default: m.BranchesClassesView }))
+);
+const StudentListView = lazy(() =>
+  import('./StudentListView').then((m) => ({ default: m.StudentListView }))
+);
+const CareTasksView = lazy(() =>
+  import('./CareTasksView').then((m) => ({ default: m.CareTasksView }))
+);
+const AssessmentsView = lazy(() =>
+  import('./AssessmentsView').then((m) => ({ default: m.AssessmentsView }))
+);
+const InterventionsView = lazy(() =>
+  import('./InterventionsView').then((m) => ({ default: m.InterventionsView }))
+);
+const FeedbackView = lazy(() =>
+  import('./FeedbackView').then((m) => ({ default: m.FeedbackView }))
+);
+const SupplementaryView = lazy(() =>
+  import('./SupplementaryView').then((m) => ({ default: m.SupplementaryView }))
+);
+const RenewalView = lazy(() =>
+  import('./RenewalView').then((m) => ({ default: m.RenewalView }))
+);
+const ActivityLogsView = lazy(() =>
+  import('./ActivityLogsView').then((m) => ({ default: m.ActivityLogsView }))
+);
+const AutomatedEmailsView = lazy(() =>
+  import('./AutomatedEmailsView').then((m) => ({ default: m.AutomatedEmailsView }))
+);
 
 export const AppLayout: React.FC = () => {
   const { currentBranch, refreshProfile, profile, activeRole } = useAuth();
@@ -142,36 +164,6 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  // Render placeholder for phases T03 / T04
-  const renderPlaceholder = (title: string, phase: string, desc: string) => (
-    <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-xl mx-auto space-y-4 shadow-2xs">
-      <div className="w-14 h-14 bg-blue-50 text-[#026fd7] rounded-2xl flex items-center justify-center mx-auto border border-blue-200">
-        <Construction className="w-7 h-7" />
-      </div>
-      <div className="space-y-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
-          Implementation Roadmap: {phase}
-        </span>
-        <h3 className="font-display text-lg font-bold text-slate-900 pt-2">
-          {title}
-        </h3>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          {desc}
-        </p>
-      </div>
-      <div className="pt-2">
-        <button
-          type="button"
-          onClick={() => setActiveSection('staff_roles')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors"
-        >
-          <Shield className="w-3.5 h-3.5" />
-          Explore Staff Roles & Permissions Module (T02)
-        </button>
-      </div>
-    </div>
-  );
-
   return (
     <div className="min-h-screen flex bg-slate-50 selection:bg-blue-100 selection:text-blue-900">
       {/* Sidebar */}
@@ -204,66 +196,74 @@ export const AppLayout: React.FC = () => {
         />
 
         <main key={refreshTick} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {activeSection === 'overview' && (
-            <OverviewView onNavigate={setActiveSection} />
-          )}
+          <Suspense
+            fallback={
+              <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+                Loading module...
+              </div>
+            }
+          >
+            {activeSection === 'overview' && (
+              <OverviewView onNavigate={setActiveSection} />
+            )}
 
-          {activeSection === 'staff_roles' && (
-            <StaffApprovalView />
-          )}
+            {activeSection === 'staff_roles' && (
+              <StaffApprovalView />
+            )}
 
-          {activeSection === 'branches_classes' && (
-            <BranchesClassesView />
-          )}
+            {activeSection === 'branches_classes' && (
+              <BranchesClassesView />
+            )}
 
-          {activeSection === 'students' && (
-            <StudentListView
-              onNavigate={setActiveSection}
-              initialClassFilter={initialStudentClassFilter}
-              onClearInitialClassFilter={() => setInitialStudentClassFilter(null)}
-            />
-          )}
+            {activeSection === 'students' && (
+              <StudentListView
+                onNavigate={setActiveSection}
+                initialClassFilter={initialStudentClassFilter}
+                onClearInitialClassFilter={() => setInitialStudentClassFilter(null)}
+              />
+            )}
 
-          {activeSection === 'care_tasks' && (
-            <CareTasksView />
-          )}
+            {activeSection === 'care_tasks' && (
+              <CareTasksView />
+            )}
 
-          {activeSection === 'assessments' && (
-            <AssessmentsView
-              onNavigateToIntervention={(studentId, assessmentId, issue) => {
-                setPrefillIntervention({ studentId, assessmentId, issue });
-                setActiveSection('interventions');
-              }}
-            />
-          )}
+            {activeSection === 'assessments' && (
+              <AssessmentsView
+                onNavigateToIntervention={(studentId, assessmentId, issue) => {
+                  setPrefillIntervention({ studentId, assessmentId, issue });
+                  setActiveSection('interventions');
+                }}
+              />
+            )}
 
-          {activeSection === 'interventions' && (
-            <InterventionsView
-              onNavigate={setActiveSection}
-              prefillIntervention={prefillIntervention}
-              onClearPrefill={() => setPrefillIntervention(null)}
-            />
-          )}
+            {activeSection === 'interventions' && (
+              <InterventionsView
+                onNavigate={setActiveSection}
+                prefillIntervention={prefillIntervention}
+                onClearPrefill={() => setPrefillIntervention(null)}
+              />
+            )}
 
-          {activeSection === 'feedback' && (
-            <FeedbackView onNavigate={setActiveSection} />
-          )}
+            {activeSection === 'feedback' && (
+              <FeedbackView onNavigate={setActiveSection} />
+            )}
 
-          {activeSection === 'supplementary' && (
-            <SupplementaryView />
-          )}
+            {activeSection === 'supplementary' && (
+              <SupplementaryView />
+            )}
 
-          {activeSection === 'renewal' && (
-            <RenewalView />
-          )}
+            {activeSection === 'renewal' && (
+              <RenewalView />
+            )}
 
-          {activeSection === 'automated_emails' && (
-            <AutomatedEmailsView onNavigate={setActiveSection} />
-          )}
+            {activeSection === 'automated_emails' && (
+              <AutomatedEmailsView onNavigate={setActiveSection} />
+            )}
 
-          {activeSection === 'logs' && (
-            <ActivityLogsView />
-          )}
+            {activeSection === 'logs' && (
+              <ActivityLogsView />
+            )}
+          </Suspense>
         </main>
       </div>
 
@@ -272,6 +272,15 @@ export const AppLayout: React.FC = () => {
         student={quickProfileStudent}
         isOpen={Boolean(quickProfileStudent)}
         onClose={() => setQuickProfileStudent(null)}
+        onOpenAddAssessment={() => setActiveSection('assessments')}
+        onOpenAddFeedback={() => setActiveSection('feedback')}
+        onOpenIntervention={(stu) => {
+          setPrefillIntervention({
+            studentId: stu.id,
+            issue: `Follow-up intervention for ${stu.full_name}`,
+          });
+          setActiveSection('interventions');
+        }}
       />
     </div>
   );

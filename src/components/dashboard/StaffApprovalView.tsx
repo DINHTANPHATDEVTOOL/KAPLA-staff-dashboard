@@ -220,11 +220,17 @@ export const StaffApprovalView: React.FC = () => {
     }
   };
 
-  // Deactivate User
-  const handleDeactivate = async (target: UserProfile) => {
-    if (!confirm(`Are you sure you want to disable the account of "${target.full_name}"?`)) return;
+  // Deactivate User (opens clean confirmation modal instead of native confirm())
+  const [deactivatingUser, setDeactivatingUser] = useState<UserProfile | null>(null);
 
-    setLoading(true);
+  const handleDeactivate = (target: UserProfile) => {
+    setDeactivatingUser(target);
+  };
+
+  const confirmDeactivateUser = async () => {
+    if (!deactivatingUser) return;
+    const target = deactivatingUser;
+    setSubmittingAction(true);
     setActionNotice(null);
     try {
       if (realSupabase) {
@@ -250,13 +256,14 @@ export const StaffApprovalView: React.FC = () => {
         });
       }
 
+      setDeactivatingUser(null);
       setActionNotice({ type: 'success', text: `Disabled account ${target.full_name}.` });
       await loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error disabling staff account.';
       setActionNotice({ type: 'error', text: msg });
     } finally {
-      setLoading(false);
+      setSubmittingAction(false);
     }
   };
 
@@ -1315,6 +1322,37 @@ export const StaffApprovalView: React.FC = () => {
               >
                 {submittingAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{'Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Deactivate Staff Account Modal */}
+      {deactivatingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200">
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base">
+              Disable Staff Account?
+            </h3>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Are you sure you want to disable access for <strong>{deactivatingUser.full_name}</strong> ({deactivatingUser.email})? They will no longer be able to sign in until re-activated.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeactivatingUser(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submittingAction}
+                onClick={confirmDeactivateUser}
+                className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl flex items-center gap-1.5 shadow-sm disabled:opacity-70 cursor-pointer"
+              >
+                {submittingAction && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Disable Account</span>
               </button>
             </div>
           </div>

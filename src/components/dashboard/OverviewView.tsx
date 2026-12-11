@@ -25,7 +25,6 @@ import {
   subscribeToTableChanges,
 } from '../../lib/supabase';
 import { BespokeArrowRight } from '../common/CustomIcons';
-import * as XLSX from 'xlsx';
 
 interface OverviewViewProps {
   onNavigate: (section: DashboardNavSection) => void;
@@ -396,8 +395,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
     };
   }, [profile, classes, students, assessments, feedbacks, interventions, currentMonthKey, hasFullBranchScope]);
 
-  // Multi-Sheet Monthly Executive Excel Export
-  const handleExportExecutiveReport = () => {
+  // Multi-Sheet Monthly Executive Excel Export (lazy-loads xlsx on click)
+  const handleExportExecutiveReport = async () => {
+    const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const evaluatedIds = new Set(
       assessments.filter((a) => a.assessment_date?.startsWith(currentMonthKey)).map((a) => a.student_id)

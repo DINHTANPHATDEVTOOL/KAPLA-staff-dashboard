@@ -77,7 +77,6 @@ import {
   EmailNotificationService,
 } from '../../lib/supabase';
 import { StudentProfileModal } from './StudentProfileModal';
-import * as XLSX from 'xlsx';
 import {
   parseDotbExport,
   inferClassLevel,
@@ -1639,6 +1638,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
     if (!file) return;
     setTuitionImportFileName(file.name);
     try {
+      const XLSX = await import('xlsx');
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
       const sheet = wb.Sheets[wb.SheetNames[0]];
@@ -1719,7 +1719,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
     e.target.value = '';
   };
 
-  const handleDownloadTuitionTemplate = () => {
+  const handleDownloadTuitionTemplate = async () => {
+    const XLSX = await import('xlsx');
     const sampleData = students.slice(0, 5).map((s) => ({
       'Student ID': s.student_code,
       'Student Name': s.full_name,

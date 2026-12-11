@@ -160,58 +160,60 @@ export const LoginForm: React.FC = () => {
           </p>
         </div>
 
-        {/* Quick Role Fill for Fast Multi-Account Testing */}
-        <div className="pt-3 border-t border-slate-100">
-          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 text-center">
-            {t('auth.quickLogin', 'Quick Test Login by Role')}
-          </span>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@kapla.edu.vn');
-                setPassword('Kapla@2026');
-              }}
-              className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
-            >
-              <span className="font-semibold block text-[11px] text-slate-900">System Admin</span>
-              <span className="text-[10px] text-slate-500 truncate block font-mono">admin@kapla.edu.vn</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('cm.nhi@kapla.edu.vn');
-                setPassword('Kapla@2026');
-              }}
-              className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
-            >
-              <span className="font-semibold block text-[11px] text-slate-900">Center Manager (CM)</span>
-              <span className="text-[10px] text-slate-500 truncate block font-mono">cm.nhi@kapla.edu.vn</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('ht.jamie@kapla.edu.vn');
-                setPassword('Kapla@2026');
-              }}
-              className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
-            >
-              <span className="font-semibold block text-[11px] text-slate-900">Head Teacher (HT)</span>
-              <span className="text-[10px] text-slate-500 truncate block font-mono">ht.jamie@kapla.edu.vn</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('hrt.minh@kapla.edu.vn');
-                setPassword('Kapla@2026');
-              }}
-              className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
-            >
-              <span className="font-semibold block text-[11px] text-slate-900">Homeroom Teacher</span>
-              <span className="text-[10px] text-slate-500 truncate block font-mono">hrt.minh@kapla.edu.vn</span>
-            </button>
+        {/* Quick Role Fill — Development Only (stripped in production build) */}
+        {import.meta.env.DEV && (
+          <div className="pt-3 border-t border-slate-100">
+            <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 text-center">
+              {t('auth.quickLogin', 'Quick Test Login by Role (Local Dev)')}
+            </span>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('admin@kapla.edu.vn');
+                  setPassword('Kapla@2026');
+                }}
+                className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
+              >
+                <span className="font-semibold block text-[11px] text-slate-900">System Admin</span>
+                <span className="text-[10px] text-slate-500 truncate block font-mono">admin@kapla.edu.vn</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('cm.nhi@kapla.edu.vn');
+                  setPassword('Kapla@2026');
+                }}
+                className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
+              >
+                <span className="font-semibold block text-[11px] text-slate-900">Center Manager (CM)</span>
+                <span className="text-[10px] text-slate-500 truncate block font-mono">cm.nhi@kapla.edu.vn</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('ht.jamie@kapla.edu.vn');
+                  setPassword('Kapla@2026');
+                }}
+                className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
+              >
+                <span className="font-semibold block text-[11px] text-slate-900">Head Teacher (HT)</span>
+                <span className="text-[10px] text-slate-500 truncate block font-mono">ht.jamie@kapla.edu.vn</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('hrt.minh@kapla.edu.vn');
+                  setPassword('Kapla@2026');
+                }}
+                className="p-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 hover:border-[#043264]/40 font-medium text-left truncate transition-colors cursor-pointer"
+              >
+                <span className="font-semibold block text-[11px] text-slate-900">Homeroom Teacher</span>
+                <span className="text-[10px] text-slate-500 truncate block font-mono">hrt.minh@kapla.edu.vn</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </form>
     </AuthLayout>
   );
