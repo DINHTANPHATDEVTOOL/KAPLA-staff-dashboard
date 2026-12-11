@@ -8,23 +8,13 @@
     :root {
       --navy: #043264;
       --navy-dark: #012147;
-      --blue: #026fd7;
+      --red: #e11d48;
       --bg: #f8fafc;
       --card: #ffffff;
       --border: #e2e8f0;
       --text: #0f172a;
       --muted: #475569;
       --subtle: #64748b;
-      --green-bg: #ecfdf5;
-      --green-text: #047857;
-      --green-border: #a7f3d0;
-      --amber-bg: #fffbeb;
-      --amber-text: #b45309;
-      --amber-border: #fde68a;
-      --rose-bg: #fff1f2;
-      --rose-text: #be123c;
-      --rose-border: #fecdd3;
-      --radius: 12px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -32,19 +22,19 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.65;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Top Header */
+    /* Header */
     .hero {
       background: var(--navy);
       color: #fff;
+      padding: 26px 20px;
       border-bottom: 3px solid var(--navy-dark);
-      padding: 28px 20px 24px;
     }
     .hero-inner {
-      max-width: 1120px;
+      max-width: 1100px;
       margin: 0 auto;
       display: flex;
       flex-wrap: wrap;
@@ -52,30 +42,16 @@
       justify-content: space-between;
       gap: 16px;
     }
-    .brand-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      background: rgba(255,255,255,0.12);
-      padding: 4px 10px;
-      border-radius: 6px;
-      margin-bottom: 8px;
-    }
-    .brand-dot { width: 7px; height: 7px; border-radius: 99px; background: #34d399; }
-    .hero h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
-    .hero p { font-size: 13px; color: #cbd5e1; margin-top: 4px; max-width: 640px; }
+    .hero h1 { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; }
+    .hero p { font-size: 13.5px; color: #cbd5e1; margin-top: 4px; max-width: 650px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 9px 15px;
+      padding: 9px 16px;
       border-radius: 9px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       text-decoration: none;
       cursor: pointer;
@@ -84,29 +60,21 @@
     }
     .btn-white { background: #fff; color: var(--navy); }
     .btn-white:hover { background: #f1f5f9; }
-    .btn-ghost { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.22); }
-    .btn-ghost:hover { background: rgba(255,255,255,0.2); }
+    .btn-outline { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.25); }
+    .btn-outline:hover { background: rgba(255,255,255,0.2); }
 
-    /* Container */
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 24px 20px 64px;
-    }
-
-    /* Sticky Role Switcher */
+    /* Sticky Role Picker */
     .role-bar-wrap {
       position: sticky;
       top: 0;
       z-index: 30;
-      background: rgba(248, 250, 252, 0.94);
+      background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(8px);
-      padding: 12px 0;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 24px;
+      padding: 12px 0;
     }
     .role-bar {
-      max-width: 1120px;
+      max-width: 1100px;
       margin: 0 auto;
       padding: 0 20px;
       display: flex;
@@ -114,21 +82,19 @@
       align-items: center;
       gap: 8px;
     }
-    .role-bar-label {
-      font-size: 11px;
+    .role-label {
+      font-size: 12px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
       color: var(--subtle);
-      margin-right: 4px;
+      margin-right: 6px;
     }
     .role-tab {
-      padding: 8px 14px;
+      padding: 8px 15px;
       border-radius: 9px;
-      border: 1px solid var(--border);
+      border: 1.5px solid var(--border);
       background: #fff;
       color: var(--muted);
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s ease;
@@ -138,32 +104,14 @@
       background: var(--navy);
       color: #fff;
       border-color: var(--navy);
-      box-shadow: 0 2px 6px rgba(4, 50, 100, 0.18);
+      box-shadow: 0 2px 8px rgba(4, 50, 100, 0.18);
     }
 
-    /* Sections & Cards */
-    .section { margin-bottom: 28px; }
-    .section-title {
-      font-size: 17px;
-      font-weight: 800;
-      color: var(--navy);
-      margin-bottom: 4px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .section-sub { font-size: 13px; color: var(--subtle); margin-bottom: 14px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-    }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-    @media (max-width: 840px) {
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    /* Main Container */
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px 20px 70px;
     }
 
     /* Role Panel */
@@ -171,202 +119,162 @@
     .role-panel.active { display: block; animation: fadeIn 0.2s ease; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-    .role-header-card {
+    .role-intro {
       background: #fff;
       border: 1px solid var(--border);
-      border-left: 4px solid var(--navy);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      margin-bottom: 18px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 14px;
-      align-items: center;
-    }
-    .role-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 6px;
-      background: #e0f2fe;
-      color: var(--navy);
-      margin-bottom: 6px;
-    }
-    .pill-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .pill {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      color: var(--text);
-    }
-    .pill.ok { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
-    .pill.no { background: var(--rose-bg); color: var(--rose-text); border-color: var(--rose-border); text-decoration: line-through; opacity: 0.85; }
-
-    /* Visual UI Mockups */
-    .mockup {
-      border: 1px solid #cbd5e1;
+      border-left: 5px solid var(--navy);
       border-radius: 12px;
-      overflow: hidden;
-      background: #fff;
-      margin-top: 12px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+      padding: 20px 22px;
+      margin-bottom: 22px;
     }
-    .mockup-chrome {
-      background: #f1f5f9;
-      border-bottom: 1px solid var(--border);
-      padding: 7px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-      color: var(--subtle);
-    }
-    .chrome-dots { display: flex; gap: 5px; }
-    .chrome-dots span { width: 8px; height: 8px; border-radius: 99px; background: #cbd5e1; }
-    .chrome-url {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 2px 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 10px;
-      color: var(--navy);
-      font-weight: 600;
-    }
-    .mockup-body { padding: 14px; font-size: 12px; }
+    .role-intro h2 { font-size: 19px; color: var(--navy); font-weight: 800; }
+    .role-intro p { font-size: 13.5px; color: var(--muted); margin-top: 4px; }
 
-    /* Mockup Components */
-    .mock-topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px 12px;
-      background: #fff;
+    .feature-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .feature-chip {
+      background: #f8fafc;
       border: 1px solid var(--border);
       border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12.5px;
     }
-    .mock-search {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #f8fafc;
-      border: 1.5px solid var(--navy);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 11px;
-      color: var(--subtle);
-      min-width: 210px;
-    }
-    .mock-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 9px;
-      border-radius: 7px;
-      font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--border);
+    .feature-chip strong { display: block; color: var(--navy); font-size: 13px; margin-bottom: 2px; }
+    .feature-chip span { color: var(--muted); font-size: 12px; }
+
+    /* Guide Step Card with Real Annotated Screenshot */
+    .guide-block {
       background: #fff;
-      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 22px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
-    .mock-chip.navy { background: var(--navy); color: #fff; border-color: var(--navy); }
-    .mock-chip.amber { background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
-    .mock-chip.green { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
-    .mock-chip.rose { background: var(--rose-bg); color: var(--rose-text); border-color: var(--rose-border); }
+    .guide-block h3 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--navy);
+      margin-bottom: 4px;
+    }
+    .guide-block .sub {
+      font-size: 13px;
+      color: var(--subtle);
+      margin-bottom: 14px;
+    }
 
-    .mock-sidebar {
-      background: var(--navy-dark);
-      color: #cbd5e1;
+    /* Annotated Real Screenshot Box */
+    .shot-frame {
+      position: relative;
+      width: 100%;
       border-radius: 10px;
-      padding: 12px;
-      font-size: 11px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+      margin-bottom: 16px;
     }
-    .mock-sidebar-group {
-      font-size: 9px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #64748b;
-      font-weight: 700;
-      margin: 10px 0 5px 6px;
+    .shot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      user-select: none;
     }
-    .mock-sidebar-item {
-      padding: 6px 9px;
-      border-radius: 7px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 2px;
-    }
-    .mock-sidebar-item.on { background: rgba(2, 111, 215, 0.25); color: #fff; font-weight: 600; }
-    .mock-sidebar-item.off { opacity: 0.32; text-decoration: line-through; }
 
-    /* Callout badge */
-    .callout-num {
-      display: inline-flex;
+    /* Red Highlight Box + Numbered Circle */
+    .red-box {
+      position: absolute;
+      border: 2.5px solid var(--red);
+      background: rgba(225, 29, 72, 0.08);
+      border-radius: 7px;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+      pointer-events: none;
+    }
+    .red-num {
+      position: absolute;
+      top: -12px;
+      left: -12px;
+      width: 24px;
+      height: 24px;
+      border-radius: 99px;
+      background: var(--red);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
       align-items: center;
       justify-content: center;
-      width: 20px;
-      height: 20px;
-      border-radius: 99px;
-      background: var(--navy);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      flex-shrink: 0;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.45);
     }
-    .step-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
-    .step-list li {
+    .red-num.bottom-left { top: auto; bottom: -12px; left: -12px; }
+    .red-num.top-right { top: -12px; left: auto; right: -12px; }
+
+    /* Numbered Legend List */
+    .legend {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 10px;
+    }
+    .legend li {
       display: flex;
       align-items: flex-start;
       gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
       font-size: 13px;
       color: var(--muted);
     }
-    .step-list strong { color: var(--text); }
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-      background: #f1f5f9;
+    .legend-badge {
+      width: 23px;
+      height: 23px;
+      border-radius: 99px;
+      background: var(--red);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .legend strong { color: var(--text); }
+    .ui-label {
+      display: inline-block;
+      background: #e2e8f0;
       color: var(--navy);
-      padding: 1px 6px;
-      border-radius: 5px;
-      border: 1px solid #e2e8f0;
-    }
-
-    /* Tables */
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
-    th {
-      background: #f8fafc;
-      color: var(--subtle);
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       font-weight: 700;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--border);
+      font-size: 11.5px;
+      padding: 1px 7px;
+      border-radius: 5px;
     }
-    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: var(--text); vertical-align: middle; }
-    tr:last-child td { border-bottom: none; }
-    .center { text-align: center; }
-    .yes-dot { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--green-bg); color: var(--green-text); border: 1px solid var(--green-border); }
-    .no-dot { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: #f1f5f9; color: #94a3b8; }
-    .part-dot { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
 
-    /* Mockup Mini Table */
-    .mini-table { width: 100%; border-collapse: collapse; font-size: 11px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-    .mini-table th { padding: 6px 8px; font-size: 10px; background: #f8fafc; }
-    .mini-table td { padding: 6px 8px; border-top: 1px solid #f1f5f9; }
+    /* Tip Box */
+    .tip {
+      margin-top: 14px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 9px;
+      padding: 11px 14px;
+      font-size: 12.5px;
+      color: #92400e;
+    }
 
-    /* FAQ Accordion */
+    /* Common Section (Password + FAQ) */
+    .divider-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--navy);
+      margin: 28px 0 12px;
+    }
     details {
       background: #fff;
       border: 1px solid var(--border);
@@ -375,7 +283,7 @@
       margin-bottom: 8px;
     }
     summary {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
       color: var(--navy);
       cursor: pointer;
@@ -384,564 +292,360 @@
       justify-content: space-between;
       align-items: center;
     }
-    summary::after { content: "+"; font-size: 16px; font-weight: 700; color: var(--subtle); }
+    summary::after { content: "+"; font-size: 18px; color: var(--subtle); }
     details[open] summary::after { content: "−"; }
-    details p { font-size: 12.5px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+    details p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f1f5f9;
+    }
 
-    /* Note Box */
-    .note {
-      background: #f0f9ff;
-      border: 1px solid #bae6fd;
-      border-radius: 10px;
-      padding: 12px 14px;
-      font-size: 12.5px;
-      color: #0c4a6e;
-      margin-top: 12px;
+    @media (max-width: 720px) {
+      .red-num { width: 18px; height: 18px; font-size: 10px; top: -9px; left: -9px; }
+      .red-num.bottom-left { bottom: -9px; left: -9px; }
+      .red-num.top-right { top: -9px; right: -9px; }
+      .red-box { border-width: 2px; }
     }
 
     @media print {
       .role-bar-wrap, .hero-actions { display: none !important; }
       .role-panel { display: block !important; page-break-before: always; }
       .role-panel:first-of-type { page-break-before: auto; }
-      body { background: #fff; }
-      .card, .mockup { box-shadow: none; break-inside: avoid; }
+      .guide-block { break-inside: avoid; box-shadow: none; }
     }
   </style>
 </head>
 <body>
 
-  <!-- HERO HEADER -->
+  <!-- HEADER -->
   <header class="hero">
     <div class="hero-inner">
       <div>
-        <div class="brand-tag">
-          <span class="brand-dot"></span>
-          KAPLA STAFF PORTAL • TÀI LIỆU HƯỚNG DẪN TRỰC QUAN
-        </div>
-        <h1>Hướng Dẫn Sử Dụng Hệ Thống Quản Lý Học Vụ KAPLA</h1>
-        <p>Chọn đúng <strong>Vai trò (Role)</strong> của bạn ở thanh bên dưới để xem quyền hạn, bản đồ menu và hướng dẫn thao tác từng bước trên giao diện thật.</p>
+        <h1>Hướng Dẫn Sử Dụng KAPLA Staff Portal</h1>
+        <p>Chọn đúng <strong>Vai trò (Role)</strong> của bạn bên dưới để xem danh sách chức năng và hướng dẫn từng nút bấm ngay trên ảnh chụp giao diện thật.</p>
       </div>
       <div class="hero-actions">
-        <a class="btn btn-white" href="https://kapla.io.vn" target="_blank" rel="noopener">Mở KAPLA Portal →</a>
-        <button class="btn btn-ghost" type="button" onclick="window.print()">In / Lưu PDF</button>
+        <a class="btn btn-white" href="https://kapla.io.vn" target="_blank" rel="noopener">Mở trang quản lý KAPLA →</a>
+        <button class="btn btn-outline" type="button" onclick="window.print()">In / Lưu PDF</button>
       </div>
     </div>
   </header>
 
-  <!-- INTERACTIVE ROLE SWITCHER -->
+  <!-- ROLE SWITCHER -->
   <div class="role-bar-wrap">
-    <div class="role-bar" role="tablist" aria-label="Chọn vai trò người dùng">
-      <span class="role-bar-label">Chọn vai trò của bạn:</span>
-      <button class="role-tab active" type="button" data-role="all">Tổng quan &amp; Ma trận quyền</button>
-      <button class="role-tab" type="button" data-role="cm">Admin &amp; Center Manager (CM)</button>
-      <button class="role-tab" type="button" data-role="ht">Head Teacher (HT) &amp; SOO</button>
+    <div class="role-bar" role="tablist">
+      <span class="role-label">Chọn vai trò của bạn:</span>
+      <button class="role-tab active" type="button" data-role="cm">Center Manager (CM) / System Admin</button>
+      <button class="role-tab" type="button" data-role="ht">Head Teacher (HT) / SOO</button>
       <button class="role-tab" type="button" data-role="hrt">HRT &amp; EC / CSKH</button>
-      <button class="role-tab" type="button" data-role="teacher">Giáo viên (Teacher)</button>
+      <button class="role-tab" type="button" data-role="teacher">Teacher (Giáo viên)</button>
     </div>
   </div>
 
   <main class="container">
 
     <!-- =================================================================== -->
-    <!-- PANEL 0: TỔNG QUAN & MA TRẬN QUYỀN -->
+    <!-- ROLE 1: CM & SYSTEM ADMIN -->
     <!-- =================================================================== -->
-    <section id="panel-all" class="role-panel active">
-      <div class="section">
-        <h2 class="section-title">1. Ma trận Phân quyền theo từng Vai trò (Role)</h2>
-        <p class="section-sub">Hệ thống tự động ẩn hoàn toàn các nút hoặc màn hình ngoài phạm vi quyền của từng tài khoản. Mọi dữ liệu đồng bộ Cloud Realtime 100% giữa tất cả các máy.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Tính năng / Nghiệp vụ</th>
-                <th class="center">Admin / CM</th>
-                <th class="center">HT / SOO</th>
-                <th class="center">HRT / EC</th>
-                <th class="center">Teacher (GV)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Academic Overview &amp; My Action Items</strong></td>
-                <td class="center"><span class="yes-dot">Toàn cơ sở</span></td>
-                <td class="center"><span class="yes-dot">Toàn cơ sở</span></td>
-                <td class="center"><span class="part-dot">Phạm vi gán</span></td>
-                <td class="center"><span class="part-dot">Lớp dạy</span></td>
-              </tr>
-              <tr>
-                <td><strong>Thêm học viên mới &amp; Import DotB Excel</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="part-dot">SOO: Có / HT: Không</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-              </tr>
-              <tr>
-                <td><strong>Sửa thông tin học viên &amp; Import Học phí / SĐT</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-              </tr>
-              <tr>
-                <td><strong>Chuyển lớp / Lên khóa hàng loạt &amp; Xóa học viên</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-              </tr>
-              <tr>
-                <td><strong>Chấm Đánh giá 4 kỹ năng (Lẻ / Cả lớp) &amp; Sửa đánh giá</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="part-dot">Lớp dạy</span></td>
-              </tr>
-              <tr>
-                <td><strong>Phân công Teacher / HRT &amp; Quản lý Lớp học</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="part-dot">Chỉ xem</span></td>
-                <td class="center"><span class="part-dot">Chỉ xem</span></td>
-              </tr>
-              <tr>
-                <td><strong>Duyệt tài khoản mới &amp; Phân quyền Nhân sự</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-                <td class="center"><span class="no-dot">Ẩn</span></td>
-              </tr>
-              <tr>
-                <td><strong>Xuất Danh sách lớp (Roster) &amp; Báo cáo tháng Excel</strong></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="yes-dot">Có</span></td>
-                <td class="center"><span class="part-dot">Lớp dạy</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Visual Mockup: TopBar & Email OTP -->
-      <div class="section">
-        <h2 class="section-title">2. Thanh công cụ TopBar &amp; Đổi mật khẩu bằng Email OTP (Áp dụng mọi Role)</h2>
-        <p class="section-sub">Dù đang ở bất kỳ màn hình nào, bạn đều có thể tìm học sinh/lớp ngay trên TopBar và đổi mật khẩu bảo mật 2 bước.</p>
-
-        <div class="mockup">
-          <div class="mockup-chrome">
-            <div class="chrome-dots"><span></span><span></span><span></span></div>
-            <span class="chrome-url">https://kapla.io.vn/overview</span>
-            <span>TopBar Giao Diện Thật</span>
+    <section id="panel-cm" class="role-panel active">
+      <div class="role-intro">
+        <h2>Vai trò: Center Manager (CM) &amp; System Admin</h2>
+        <p>Quản lý toàn bộ cơ sở, theo dõi tình hình học vụ và học phí, nhập danh sách học viên, phân công lớp học và duyệt tài khoản nhân sự.</p>
+        <div class="feature-chips">
+          <div class="feature-chip">
+            <strong>Academic Overview</strong>
+            <span>Xem tổng sĩ số, việc cần ưu tiên hôm nay và xuất báo cáo tổng hợp tháng bằng file Excel.</span>
           </div>
-          <div class="mockup-body">
-            <div class="mock-topbar">
-              <div>
-                <strong style="font-size:13px; color:var(--navy);">Academic Overview</strong>
-                <div style="font-size:10px; color:var(--subtle);">Live campus enrollment &amp; care stream</div>
-              </div>
-              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
-                <span class="mock-search"><span class="callout-num" style="width:16px;height:16px;font-size:10px;">1</span> Search student, class, or staff...</span>
-                <span class="mock-chip"><span style="width:6px;height:6px;border-radius:99px;background:#10b981;"></span> KAPLA Pham Hung</span>
-                <span class="mock-chip"><span class="callout-num" style="width:16px;height:16px;font-size:10px;">2</span> Bell Alerts (4)</span>
-                <span class="mock-chip navy"><span class="callout-num" style="width:16px;height:16px;font-size:10px;background:#fff;color:var(--navy);">3</span> Avatar ▾</span>
-              </div>
-            </div>
-
-            <div class="grid-2" style="margin-top:14px;">
-              <div>
-                <ul class="step-list">
-                  <li><span class="callout-num">1</span><div><strong>Ô Tìm kiếm nhanh toàn hệ thống:</strong> Gõ tên bé, nickname, mã <code>KAP-PH-xxx</code> hoặc mã lớp. Bấm vào tên học viên để mở thẳng Hồ sơ học viên.</div></li>
-                  <li><span class="callout-num">2</span><div><strong>Chuông thông báo việc tồn:</strong> Hiển thị số lượng Feedback đang mở, tài khoản chờ duyệt và học phí sắp hết hạn (≤30 ngày).</div></li>
-                  <li><span class="callout-num">3</span><div><strong>Menu Avatar góc phải:</strong> Bấm chọn <code>Change Password</code> (đổi mật khẩu qua Email OTP) hoặc <code>Sign Out</code> (đăng xuất sạch để đổi tài khoản khác).</div></li>
-                </ul>
-              </div>
-              <div class="card" style="padding:14px; background:#f8fafc;">
-                <div style="font-size:12px; font-weight:700; color:var(--navy); margin-bottom:6px;">Luồng Đổi Mật Khẩu Bảo Mật 2 Bước (Email OTP)</div>
-                <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px; font-size:11px; font-weight:700;">
-                  <span class="mock-chip navy" style="padding:2px 8px;">1. Send Verification OTP</span>
-                  <span>→</span>
-                  <span class="mock-chip" style="padding:2px 8px;">2. Nhập 6 số OTP + Pass mới</span>
-                </div>
-                <p style="font-size:12px; color:var(--muted);">
-                  Hệ thống gửi mã <strong>OTP 6 số</strong> về email tài khoản (hiệu lực <strong>10 phút</strong>, dùng 1 lần duy nhất, tự hủy sau 5 lần nhập sai). Nhập đúng OTP + mật khẩu mới để cập nhật.
-                </p>
-              </div>
-            </div>
+          <div class="feature-chip">
+            <strong>Student Records</strong>
+            <span>Thêm/Sửa/Xóa học viên, nhập file DotB, nhập học phí &amp; SĐT phụ huynh, phân công &amp; lên lớp hàng loạt.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Branches &amp; Classes</strong>
+            <span>Thêm/Sửa nhân sự, phân công lớp, đổi mã lớp khi lên khóa, xem tải công việc và xuất danh sách điểm danh lớp.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Staff &amp; Permissions</strong>
+            <span>Duyệt tài khoản nhân viên mới đăng ký, cấp vai trò hoặc tạm khóa tài khoản khi nhân sự nghỉ việc.</span>
           </div>
         </div>
       </div>
 
-      <!-- URL Map -->
-      <div class="section">
-        <h2 class="section-title">3. Bản đồ đường dẫn trực tiếp (URL Sitemap)</h2>
-        <p class="section-sub">Hệ thống tự động cập nhật đường dẫn trên thanh trình duyệt — hỗ trợ F5 tải lại trang và nút Back / Forward.</p>
-        <div class="grid-3">
-          <div class="card" style="padding:14px;">
-            <div style="font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:6px;">Học vụ &amp; Lớp học</div>
-            <div style="font-size:12px; display:flex; flex-direction:column; gap:5px;">
-              <div><code>/overview</code> — Tổng quan &amp; My Action Items</div>
-              <div><code>/students</code> — Danh sách học viên</div>
-              <div><code>/assessments</code> — Đánh giá 4 kỹ năng</div>
-              <div><code>/interventions</code> — Can thiệp học thuật</div>
-              <div><code>/supplementary</code> — Lớp phụ đạo</div>
-            </div>
-          </div>
-          <div class="card" style="padding:14px;">
-            <div style="font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:6px;">Chăm sóc &amp; Tái tục</div>
-            <div style="font-size:12px; display:flex; flex-direction:column; gap:5px;">
-              <div><code>/care-tasks</code> — Đầu việc HRT (5 nhóm)</div>
-              <div><code>/feedback</code> — Phản hồi phụ huynh</div>
-              <div><code>/renewal</code> — Học phí &amp; Tái tục</div>
-            </div>
-          </div>
-          <div class="card" style="padding:14px;">
-            <div style="font-size:11px; font-weight:700; color:var(--subtle); text-transform:uppercase; margin-bottom:6px;">Quản trị hệ thống</div>
-            <div style="font-size:12px; display:flex; flex-direction:column; gap:5px;">
-              <div><code>/branches-classes</code> — Nhân sự &amp; Lớp học</div>
-              <div><code>/staff-roles</code> — Duyệt &amp; phân quyền</div>
-              <div><code>/automated-emails</code> — Email tự động</div>
-              <div><code>/activity-logs</code> — Nhật ký thao tác</div>
-            </div>
-          </div>
+      <!-- Shot 1: Overview & Top Controls -->
+      <div class="guide-block">
+        <h3>Bước 1: Màn hình chính — Academic Overview &amp; Thanh công cụ phía trên</h3>
+        <p class="sub">Màn hình đầu tiên ngay sau khi đăng nhập. Mọi số liệu đều tự động cập nhật trực tiếp giữa các máy.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/01-overview.png" alt="Màn hình Academic Overview" />
+          <div class="red-box" style="left:49.5%; top:1.1%; width:20.6%; height:4.3%;"><span class="red-num bottom-left">1</span></div>
+          <div class="red-box" style="left:87.4%; top:1.1%; width:2.9%; height:4.3%;"><span class="red-num bottom-left">2</span></div>
+          <div class="red-box" style="left:92.9%; top:1.1%; width:4.7%; height:4.3%;"><span class="red-num bottom-left">3</span></div>
+          <div class="red-box" style="left:64.2%; top:17.2%; width:11.6%; height:4.9%;"><span class="red-num">4</span></div>
+          <div class="red-box" style="left:20.4%; top:31.8%; width:76.3%; height:19.8%;"><span class="red-num">5</span></div>
         </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div><strong>Tìm kiếm nhanh mọi nơi:</strong> Bấm vào ô <span class="ui-label">Search student, class, or staff...</span> để gõ tên học viên, nickname, mã lớp hoặc tên giáo viên. Bấm vào kết quả để mở ngay hồ sơ.</div></li>
+          <li><span class="legend-badge">2</span><div><strong>Chuông thông báo việc tồn:</strong> Hiện số đầu việc đang chờ xử lý (tài khoản chờ duyệt, phản hồi phụ huynh, học phí sắp hết hạn).</div></li>
+          <li><span class="legend-badge">3</span><div><strong>Tài khoản cá nhân:</strong> Bấm vào chữ cái tên bạn ở góc phải để chọn <span class="ui-label">Change Password</span> (đổi mật khẩu có mã xác nhận gửi về email) hoặc <span class="ui-label">Sign Out</span> (đăng xuất).</div></li>
+          <li><span class="legend-badge">4</span><div><strong>Xuất báo cáo tháng:</strong> Bấm <span class="ui-label">Export Monthly Excel</span> để tải ngay file Excel báo cáo 4 trang (Tổng quan, Tiến độ từng lớp, Học sinh cần hỗ trợ, Học phí sắp hết hạn).</div></li>
+          <li><span class="legend-badge">5</span><div><strong>Việc cần ưu tiên hôm nay:</strong> Khung <span class="ui-label">Campus Priority Action Items</span> gom sẵn các đầu việc gấp — bấm thẳng vào từng ô để chuyển tới trang xử lý.</div></li>
+        </ul>
+      </div>
+
+      <!-- Shot 2: Student Records -->
+      <div class="guide-block">
+        <h3>Bước 2: Quản lý học viên &amp; Thao tác hàng loạt — Student Records</h3>
+        <p class="sub">Dùng để nhập danh sách từ DotB, cập nhật học phí, phân công HRT/Giáo viên và chuyển lớp cho nhiều học viên cùng lúc.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/02-students.png" alt="Màn hình Student Records" />
+          <div class="red-box" style="left:20.4%; top:29.5%; width:76.3%; height:16.2%;"><span class="red-num">1</span></div>
+          <div class="red-box" style="left:59.2%; top:60.0%; width:12.2%; height:4.2%;"><span class="red-num">2</span></div>
+          <div class="red-box" style="left:71.4%; top:60.0%; width:9.2%; height:4.2%;"><span class="red-num">3</span></div>
+          <div class="red-box" style="left:80.6%; top:60.0%; width:11.3%; height:4.2%;"><span class="red-num">4</span></div>
+          <div class="red-box" style="left:84.8%; top:76.2%; width:11.2%; height:4.5%;"><span class="red-num top-right">5</span></div>
+        </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div><strong>Bộ lọc thông minh:</strong> Lọc nhanh danh sách theo tên học viên, lớp học, cấp độ, giáo viên/HRT, trạng thái đánh giá tháng hoặc tình trạng học phí.</div></li>
+          <li><span class="legend-badge">2</span><div><strong>Lên khóa / Chuyển lớp hàng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Promote / Transfer Class</span> → chọn lớp mới. Hệ thống tự chuyển giáo viên/HRT theo lớp mới.</div></li>
+          <li><span class="legend-badge">3</span><div><strong>Cập nhật hạn học phí đồng loạt:</strong> Tích chọn học viên → bấm <span class="ui-label">Set Tuition Expiry</span> để chọn ngày hết hạn mới (tự động đồng bộ sang trang <span class="ui-label">Renewal &amp; Retention</span>).</div></li>
+          <li><span class="legend-badge">4</span><div><strong>Phân công HRT &amp; Giáo viên đồng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Assign HRT &amp; Teacher</span> để gán cùng lúc.</div></li>
+          <li><span class="legend-badge">5</span><div><strong>Thao tác từng học viên:</strong> Bấm <span class="ui-label">Profile</span> xem toàn bộ hồ sơ &amp; lịch sử, <span class="ui-label">Edit</span> sửa thông tin, hoặc <span class="ui-label">More ▾</span> để chuyển lớp / xóa học viên.</div></li>
+        </ul>
+        <div class="tip">
+          <strong>Mẹo nhập nhanh từ Excel:</strong> Ở góc trên bên phải trang <span class="ui-label">Student Records</span> có sẵn 2 nút: <span class="ui-label">Import DotB Sheet</span> (nhập danh sách học viên mới, tự động bỏ qua học viên đã có để không bị trùng) và <span class="ui-label">Import Tuition / Parent</span> (nhập hàng loạt ngày hết hạn học phí &amp; SĐT phụ huynh, có sẵn nút tải file mẫu).
+        </div>
+      </div>
+
+      <!-- Shot 5 & 6: Branches & Classes -->
+      <div class="guide-block">
+        <h3>Bước 3: Quản lý Nhân sự, Tải công việc &amp; Lớp học — Branches &amp; Classes</h3>
+        <p class="sub">Theo dõi từng giáo viên/HRT đang phụ trách bao nhiêu học viên, đổi mã lớp khi lên khóa mới và tải danh sách điểm danh.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/05-branches-staff.png" alt="Danh bạ nhân sự Branches & Classes" />
+          <div class="red-box" style="left:84.5%; top:10.3%; width:12.6%; height:4.2%;"><span class="red-num bottom-left">1</span></div>
+          <div class="red-box" style="left:76.5%; top:16.2%; width:11.8%; height:13.0%;"><span class="red-num">2</span></div>
+          <div class="red-box" style="left:88.6%; top:22.8%; width:7.2%; height:4.2%;"><span class="red-num top-right">3</span></div>
+        </div>
+        <ul class="legend" style="margin-bottom:16px;">
+          <li><span class="legend-badge">1</span><div><strong>Thêm nhân sự / giáo viên:</strong> Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm nhân sự mới vào danh bạ và chọn các lớp phụ trách.</div></li>
+          <li><span class="legend-badge">2</span><div><strong>Cột Workload:</strong> Hiển thị số lượng học viên đang phụ trách và tỷ lệ (%) đã chấm đánh giá trong tháng của từng người.</div></li>
+          <li><span class="legend-badge">3</span><div><strong>Sửa phân công lớp:</strong> Bấm <span class="ui-label">Edit</span> trên dòng nhân sự để thêm/bớt các lớp được giao.</div></li>
+        </ul>
+
+        <div class="shot-frame">
+          <img src="./guide-images/06-branches-classes.png" alt="Danh sách lớp học và nút Roster" />
+          <div class="red-box" style="left:86.8%; top:11.3%; width:4.7%; height:4.0%;"><span class="red-num">1</span></div>
+          <div class="red-box" style="left:91.6%; top:11.3%; width:4.5%; height:4.0%;"><span class="red-num top-right">2</span></div>
+        </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div><strong>Xuất danh sách điểm danh lớp:</strong> Bấm <span class="ui-label">Roster</span> cạnh tên bất kỳ lớp nào để tải ngay file Excel danh sách học viên của lớp đó.</div></li>
+          <li><span class="legend-badge">2</span><div><strong>Đổi mã lớp lên level mới:</strong> Bấm <span class="ui-label">Edit</span> tại dòng lớp → sửa mã lớp và cấp độ mới → lưu lại sẽ tự đổi đồng loạt cho toàn bộ học viên trong lớp.</div></li>
+        </ul>
       </div>
     </section>
 
     <!-- =================================================================== -->
-    <!-- PANEL 1: ADMIN & CM -->
-    <!-- =================================================================== -->
-    <section id="panel-cm" class="role-panel">
-      <div class="role-header-card">
-        <div>
-          <span class="role-badge">QUẢN TRỊ TOÀN CƠ SỞ</span>
-          <h2 style="font-size:19px; color:var(--navy);">System Admin &amp; Center Manager (CM)</h2>
-          <p style="font-size:13px; color:var(--muted); margin-top:2px;">Toàn quyền quản lý danh sách học viên, import dữ liệu, chuyển lớp/lên khóa, phân công nhân sự và xuất báo cáo quản trị.</p>
-          <div class="pill-list">
-            <span class="pill ok">✓ Toàn quyền Thêm / Sửa / Xóa học viên</span>
-            <span class="pill ok">✓ Import DotB &amp; Import Học phí Excel</span>
-            <span class="pill ok">✓ Chuyển lớp &amp; Đổi mã lớp hàng loạt</span>
-            <span class="pill ok">✓ Duyệt tài khoản &amp; Phân công lớp</span>
-            <span class="pill ok">✓ Xuất Báo cáo tháng Excel 4 sheet</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h3 style="font-size:14px; color:var(--navy); margin-bottom:8px;">Menu hiển thị trên Sidebar của CM / Admin</h3>
-          <div class="mock-sidebar">
-            <div class="mock-sidebar-group">Academic &amp; Cohorts</div>
-            <div class="mock-sidebar-item on">Academic Overview <span>/overview</span></div>
-            <div class="mock-sidebar-item on">Student Records <span>/students</span></div>
-            <div class="mock-sidebar-item on">Competency Assessments <span>/assessments</span></div>
-            <div class="mock-sidebar-item on">Academic Interventions <span>/interventions</span></div>
-            <div class="mock-sidebar-item on">Supplementary Tutoring <span>/supplementary</span></div>
-            <div class="mock-sidebar-group">Parent Care &amp; Retention</div>
-            <div class="mock-sidebar-item on">HRT Care Tasks <span>/care-tasks</span></div>
-            <div class="mock-sidebar-item on">Parent Feedback <span>/feedback</span></div>
-            <div class="mock-sidebar-item on">Renewals &amp; Tuition <span>/renewal</span></div>
-            <div class="mock-sidebar-group">Administration</div>
-            <div class="mock-sidebar-item on">Branches &amp; Classes <span>/branches-classes</span></div>
-            <div class="mock-sidebar-item on">Staff &amp; Permissions <span>/staff-roles</span></div>
-            <div class="mock-sidebar-item on">Automated Emails &amp; Activity Logs</div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3 style="font-size:14px; color:var(--navy); margin-bottom:8px;">Quy trình 4 việc quan trọng nhất của CM</h3>
-          <ul class="step-list">
-            <li><span class="callout-num">1</span><div><strong>Import học viên mới (DotB):</strong> Vào <code>/students</code> → bấm <code>Import DotB Sheet</code> → tải file <code>.xls/.xlsx</code>. Hệ thống tự chống trùng học viên đã có, chỉ thêm học viên mới.</div></li>
-            <li><span class="callout-num">2</span><div><strong>Import Học phí &amp; SĐT Phụ huynh:</strong> Bấm <code>Import Tuition / Parent</code> → bấm <code>Download Template</code> nếu cần mẫu → tải file lên xem trước <code>Ready / Not Found</code> → bấm <code>Apply Updates</code> (tự đồng bộ sang trang <code>Renewals</code>).</div></li>
-            <li><span class="callout-num">3</span><div><strong>Lên khóa / Chuyển lớp hàng loạt:</strong> Tích chọn nhiều học viên → trên thanh xám hiện ra bấm <code>Promote / Transfer Class</code> → chọn lớp mới + giữ chọn đồng bộ HRT/Teacher mặc định.</div></li>
-            <li><span class="callout-num">4</span><div><strong>Xuất Báo cáo quản trị tháng:</strong> Vào <code>/overview</code> → bấm <code>Export Monthly Excel</code> để tải file 4 sheet gửi Ban Giám Đốc.</div></li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- Visual Mockup: Student Records Bulk Bar -->
-      <div class="mockup" style="margin-top:16px;">
-        <div class="mockup-chrome">
-          <div class="chrome-dots"><span></span><span></span><span></span></div>
-          <span class="chrome-url">https://kapla.io.vn/students</span>
-          <span>Mô phỏng thanh công cụ Student Records</span>
-        </div>
-        <div class="mockup-body">
-          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
-            <strong style="color:var(--navy); font-size:13px;">Student Records (317 active)</strong>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <span class="mock-chip">Export CSV</span>
-              <span class="mock-chip green">Import Tuition / Parent</span>
-              <span class="mock-chip">Bulk Assign</span>
-              <span class="mock-chip">Import DotB Sheet</span>
-              <span class="mock-chip navy">+ Add Student</span>
-            </div>
-          </div>
-          <div style="background:#f1f5f9; border:1px solid var(--border); border-radius:9px; padding:9px 12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-            <span style="font-size:12px; font-weight:700; color:var(--navy);">✓ 12 students selected</span>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <span class="mock-chip">Promote / Transfer Class</span>
-              <span class="mock-chip">Set Tuition Expiry</span>
-              <span class="mock-chip navy">Assign HRT &amp; Teacher</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- PANEL 2: HEAD TEACHER & SOO -->
+    <!-- ROLE 2: HEAD TEACHER & SOO -->
     <!-- =================================================================== -->
     <section id="panel-ht" class="role-panel">
-      <div class="role-header-card">
-        <div>
-          <span class="role-badge">ĐIỀU PHỐI HỌC THUẬT &amp; VẬN HÀNH</span>
-          <h2 style="font-size:19px; color:var(--navy);">Head Teacher (HT) &amp; Senior Operations Officer (SOO)</h2>
-          <p style="font-size:13px; color:var(--muted); margin-top:2px;">Quản lý đội ngũ giảng dạy, phân công lớp học, theo dõi tiến độ đánh giá toàn cơ sở và xuất danh sách lớp.</p>
-          <div class="pill-list">
-            <span class="pill ok">✓ Quản lý Danh bạ Nhân sự &amp; Lớp học</span>
-            <span class="pill ok">✓ Theo dõi Workload % của từng GV/HRT</span>
-            <span class="pill ok">✓ Chấm &amp; Sửa Đánh giá 4 kỹ năng</span>
-            <span class="pill ok">✓ Tạo lịch nhắc việc cho HRT</span>
-            <span class="pill no">✗ Không có quyền Xóa học viên</span>
+      <div class="role-intro">
+        <h2>Vai trò: Head Teacher (HT) &amp; Senior Operations Officer (SOO)</h2>
+        <p>Điều phối đội ngũ giáo viên &amp; HRT, phân công lớp dạy, theo dõi chất lượng chấm đánh giá cuối tháng và hỗ trợ học viên cần can thiệp.</p>
+        <div class="feature-chips">
+          <div class="feature-chip">
+            <strong>Branches &amp; Classes</strong>
+            <span>Thêm/Sửa danh bạ giáo viên, phân công lớp, theo dõi cột Workload và xuất danh sách lớp (Roster).</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Competency Assessments</strong>
+            <span>Kiểm tra danh sách chưa chấm tháng này, chấm nhanh cả lớp hoặc bấm Edit sửa điểm khi cần.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Academic Interventions</strong>
+            <span>Mở và theo dõi kế hoạch hỗ trợ cho học viên có kỹ năng Below Level.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Student Records &amp; HRT Tasks</strong>
+            <span>Xem hồ sơ toàn bộ học viên, cập nhật thông tin, tạo lịch nhắc việc giao cho HRT (riêng SOO được thêm học viên mới).</span>
           </div>
         </div>
       </div>
 
-      <div class="mockup">
-        <div class="mockup-chrome">
-          <div class="chrome-dots"><span></span><span></span><span></span></div>
-          <span class="chrome-url">https://kapla.io.vn/branches-classes</span>
-          <span>Mô phỏng bảng Danh bạ Nhân sự &amp; Lớp học</span>
+      <div class="guide-block">
+        <h3>1. Phân công lớp, xem tải công việc &amp; Xuất danh sách lớp — Branches &amp; Classes</h3>
+        <p class="sub">Dùng để phân bổ giáo viên đều giữa các lớp và tải danh sách điểm danh nhanh.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/05-branches-staff.png" alt="Staff Directory & Workload" />
+          <div class="red-box" style="left:84.5%; top:10.3%; width:12.6%; height:4.2%;"><span class="red-num bottom-left">1</span></div>
+          <div class="red-box" style="left:76.5%; top:16.2%; width:11.8%; height:13.0%;"><span class="red-num">2</span></div>
+          <div class="red-box" style="left:88.6%; top:22.8%; width:7.2%; height:4.2%;"><span class="red-num top-right">3</span></div>
         </div>
-        <div class="mockup-body">
-          <div style="font-weight:700; color:var(--navy); margin-bottom:8px;">Staff Directory &amp; Workload Tracking</div>
-          <table class="mini-table" style="margin-bottom:14px;">
-            <thead>
-              <tr><th>Full Name</th><th>Role</th><th>Assigned Classes</th><th>Workload (Tháng hiện tại)</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Minh</strong></td>
-                <td style="color:#047857;font-weight:600;">HRT</td>
-                <td><code>PH-L1-0026</code> <code>PH-L3-0012</code></td>
-                <td><strong>24 stu</strong> • 18/24 (75%) <div style="height:5px;background:#e2e8f0;border-radius:9px;margin-top:3px;"><div style="width:75%;height:100%;background:var(--navy);border-radius:9px;"></div></div></td>
-                <td><span class="mock-chip">Edit</span></td>
-              </tr>
-              <tr>
-                <td><strong>Zandile Hlomayi</strong></td>
-                <td style="color:#026fd7;font-weight:600;">Main Teacher</td>
-                <td><code>PH-L6-0016</code> <code>PH-L7-0017</code></td>
-                <td><strong>32 stu</strong> • 32/32 (100%) <div style="height:5px;background:#e2e8f0;border-radius:9px;margin-top:3px;"><div style="width:100%;height:100%;background:#10b981;border-radius:9px;"></div></div></td>
-                <td><span class="mock-chip">Edit</span></td>
-              </tr>
-            </tbody>
-          </table>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div>Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm giáo viên hoặc nhân sự mới vào danh bạ trung tâm.</div></li>
+          <li><span class="legend-badge">2</span><div>Xem cột <span class="ui-label">Workload</span> để biết từng giáo viên / HRT đang phụ trách bao nhiêu học viên và tiến độ đánh giá tháng (%).</div></li>
+          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Edit</span> để gán hoặc điều chỉnh danh sách lớp phụ trách cho từng nhân sự.</div></li>
+        </ul>
+      </div>
 
-          <div style="font-weight:700; color:var(--navy); margin-bottom:8px;">Classes &amp; Teaching Teams — Xuất nhanh danh sách điểm danh lớp</div>
-          <table class="mini-table">
-            <thead>
-              <tr><th>Class Code</th><th>Level</th><th>Main Teacher</th><th>HRT</th><th style="text-align:right;">Actions</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>PH-L1-0026</code></td>
-                <td>Level 1</td>
-                <td>Jamie Ross Wallis</td>
-                <td>Minh</td>
-                <td style="text-align:right;"><span class="mock-chip green">Roster (.xlsx)</span> <span class="mock-chip">Edit</span></td>
-              </tr>
-            </tbody>
-          </table>
-
-          <ul class="step-list" style="margin-top:12px;">
-            <li><span class="callout-num">1</span><div><strong>Phân bổ nhân sự cân đối:</strong> Xem cột <code>Workload</code> để biết ngay nhân sự nào đang quá tải hoặc chậm tiến độ chấm đánh giá cuối tháng.</div></li>
-            <li><span class="callout-num">2</span><div><strong>Xuất danh sách lớp 1 chạm:</strong> Bấm nút <code>Roster</code> cạnh bất kỳ lớp nào để tải file Excel danh sách học viên có sẵn cột điểm danh &amp; SĐT phụ huynh.</div></li>
-            <li><span class="callout-num">3</span><div><strong>Kiểm duyệt &amp; sửa đánh giá:</strong> Tại <code>/assessments</code>, kiểm tra tab <code>Pending Students to Assess</code> và bấm <code>Edit</code> nếu cần chỉnh sửa bản đánh giá của giáo viên.</div></li>
-          </ul>
+      <div class="guide-block">
+        <h3>2. Kiểm soát tiến độ đánh giá &amp; Chấm nhanh cả lớp — Competency Assessments</h3>
+        <p class="sub">Vào mục <span class="ui-label">Competency Assessments</span> trên thanh menu bên trái để xem số học viên đã chấm / chưa chấm và hỗ trợ giáo viên chấm nhanh.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/04-assessments-batch.png" alt="Competency Assessments Class Batch Grid" />
+          <div class="red-box" style="left:50.3%; top:24.4%; width:10.3%; height:4.0%;"><span class="red-num">1</span></div>
+          <div class="red-box" style="left:20.6%; top:50.0%; width:19.5%; height:7.0%;"><span class="red-num">2</span></div>
+          <div class="red-box" style="left:77.2%; top:52.2%; width:8.9%; height:4.8%;"><span class="red-num">3</span></div>
+          <div class="red-box" style="left:86.0%; top:52.2%; width:9.9%; height:4.8%;"><span class="red-num top-right">4</span></div>
         </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div>Bấm chọn <span class="ui-label">Class Batch Grid</span> để chấm nhanh toàn bộ học viên trong 1 lớp trên cùng 1 bảng (hoặc bấm <span class="ui-label">Completed Assessments</span> để xem và bấm <span class="ui-label">Edit</span> sửa bản đánh giá nhập nhầm).</div></li>
+          <li><span class="legend-badge">2</span><div>Chọn lớp muốn đánh giá tại ô <span class="ui-label">SELECT CLASS</span>.</div></li>
+          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Set All On Track</span> để điền nhanh mức chuẩn cho cả lớp, sau đó chỉ chỉnh lại các bé nổi trội hoặc cần kèm thêm.</div></li>
+          <li><span class="legend-badge">4</span><div>Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ các học viên đã tích chọn.</div></li>
+        </ul>
       </div>
     </section>
 
     <!-- =================================================================== -->
-    <!-- PANEL 3: HRT & EC -->
+    <!-- ROLE 3: HRT & EC -->
     <!-- =================================================================== -->
     <section id="panel-hrt" class="role-panel">
-      <div class="role-header-card">
-        <div>
-          <span class="role-badge">CHĂM SÓC PHỤ HUYNH &amp; TÁI TỤC</span>
-          <h2 style="font-size:19px; color:var(--navy);">Homeroom Teacher (HRT) &amp; EC / CSKH</h2>
-          <p style="font-size:13px; color:var(--muted); margin-top:2px;">Theo dõi việc cần làm hàng ngày, ghi nhận chăm sóc phụ huynh 1 chạm, gửi phiếu nhận xét PDF/Zalo và chăm sóc tái tục học phí.</p>
-          <div class="pill-list">
-            <span class="pill ok">✓ Bảng My Action Items cá nhân hóa</span>
-            <span class="pill ok">✓ Quick Care Log 1 chạm</span>
-            <span class="pill ok">✓ Copy Zalo &amp; Xuất phiếu PDF có Tiến bộ 6 tháng</span>
-            <span class="pill ok">✓ Thêm / Sửa học viên &amp; Import Học phí</span>
-            <span class="pill no">✗ Ẩn mục Staff &amp; Permissions</span>
+      <div class="role-intro">
+        <h2>Vai trò: Homeroom Teacher (HRT) &amp; EC / CSKH</h2>
+        <p>Chăm sóc phụ huynh hàng ngày, theo dõi tiến bộ học tập của bé, gửi phiếu nhận xét qua Zalo/PDF và nhắc tái tục học phí đúng hạn.</p>
+        <div class="feature-chips">
+          <div class="feature-chip">
+            <strong>Academic Overview</strong>
+            <span>Xem ngay khung việc cần làm hôm nay (My Action Items Today) đã lọc sẵn đúng học viên của bạn.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Student Records &amp; Profile</strong>
+            <span>Thêm học viên mới, cập nhật SĐT phụ huynh &amp; hạn học phí, ghi lịch sử chăm sóc 1 chạm và xuất phiếu nhận xét.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Parent Feedback &amp; HRT Tasks</strong>
+            <span>Ghi nhận phản hồi phụ huynh, chọn người phụ trách xử lý và hoàn thành các đầu việc chăm sóc được giao.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Renewal &amp; Retention</strong>
+            <span>Theo dõi học viên sắp hết hạn học phí, bấm nhanh + Zalo hoặc cập nhật ngày đóng phí mới.</span>
           </div>
         </div>
       </div>
 
-      <!-- Mockup: Student Profile Modal -->
-      <div class="mockup">
-        <div class="mockup-chrome">
-          <div class="chrome-dots"><span></span><span></span><span></span></div>
-          <span class="chrome-url">Student Profile Modal (Bấm tên học viên hoặc tìm trên TopBar)</span>
-          <span>Công cụ chăm sóc phụ huynh toàn diện</span>
+      <div class="guide-block">
+        <h3>1. Mở Hồ sơ học viên — Gửi nhận xét Zalo/PDF &amp; Ghi chăm sóc 1 chạm</h3>
+        <p class="sub">Bấm nút <span class="ui-label">Profile</span> trên dòng học viên (hoặc tìm tên bé ở ô tìm kiếm phía trên cùng) để mở cửa sổ này.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/03-student-profile.png" alt="Hồ sơ học viên Student Profile" />
+          <div class="red-box" style="left:47.7%; top:8.1%; width:11.5%; height:4.2%;"><span class="red-num">1</span></div>
+          <div class="red-box" style="left:59.2%; top:8.1%; width:9.6%; height:4.2%;"><span class="red-num top-right">2</span></div>
+          <div class="red-box" style="left:47.7%; top:12.6%; width:16.5%; height:4.2%;"><span class="red-num bottom-left">3</span></div>
+          <div class="red-box" style="left:19.2%; top:30.6%; width:55.8%; height:4.2%;"><span class="red-num">4</span></div>
         </div>
-        <div class="mockup-body">
-          <div style="background:var(--navy); color:#fff; border-radius:10px; padding:14px; margin-bottom:10px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center;">
-            <div>
-              <strong style="font-size:14px;">Nguyễn Lê Như Ngọc</strong> <code style="background:rgba(255,255,255,0.18);color:#fff;border:none;">KAP-PH-003</code>
-              <div style="font-size:11px; color:#cbd5e1; margin-top:2px;">Class: PH-L6-0029 • Teacher: Zandile • HRT: Minh</div>
-            </div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <span class="mock-chip" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);"><span class="callout-num" style="width:16px;height:16px;font-size:10px;background:#fff;color:var(--navy);">1</span> Copy Parent Summary</span>
-              <span class="mock-chip" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.3);"><span class="callout-num" style="width:16px;height:16px;font-size:10px;background:#fff;color:var(--navy);">2</span> Print / PDF Report</span>
-            </div>
-          </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div><strong>Gửi nhanh qua Zalo:</strong> Bấm <span class="ui-label">Copy Parent Summary</span> → hệ thống tự soạn sẵn tóm tắt điểm đánh giá &amp; nhận xét của bé → bạn chỉ cần dán gửi ngay vào Zalo phụ huynh.</div></li>
+          <li><span class="legend-badge">2</span><div><strong>In hoặc tải Phiếu nhận xét PDF:</strong> Bấm <span class="ui-label">Print / PDF Report</span> để xuất phiếu báo cáo học tập chuẩn KAPLA (tự động kèm bảng tiến bộ nhiều tháng khi bé có từ 2 đợt đánh giá trở lên).</div></li>
+          <li><span class="legend-badge">3</span><div><strong>Tạo nhanh đánh giá / ghi cuộc gọi:</strong> Bấm <span class="ui-label">+ Assessment</span> hoặc <span class="ui-label">+ Log Call</span> ngay trong hồ sơ mà không cần thoát ra ngoài.</div></li>
+          <li><span class="legend-badge">4</span><div><strong>Ghi chăm sóc 1 chạm (Quick Care Log):</strong> Bấm trực tiếp các nút như <span class="ui-label">+ Called – Confirmed Renewal</span>, <span class="ui-label">+ Sent Zalo Reminder</span>, <span class="ui-label">+ No Answer – Retry Tomorrow</span>… để lưu ngay vào lịch sử chăm sóc mà không cần gõ tay.</div></li>
+        </ul>
+      </div>
 
-          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:8px 10px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px;">
-            <span style="font-size:10px; font-weight:700; color:var(--subtle); text-transform:uppercase;"><span class="callout-num" style="width:16px;height:16px;font-size:10px;">3</span> Quick Care Log:</span>
-            <span class="mock-chip">+ Called – Confirmed Renewal</span>
-            <span class="mock-chip">+ Sent Zalo Reminder</span>
-            <span class="mock-chip">+ No Answer – Retry Tomorrow</span>
-            <span class="mock-chip">+ Shared Monthly Progress</span>
-          </div>
-
-          <div style="border:1px solid var(--border); border-radius:8px; padding:10px;">
-            <div style="font-size:11px; font-weight:700; color:var(--navy); margin-bottom:6px;"><span class="callout-num" style="width:16px;height:16px;font-size:10px;">4</span> Monthly Competency Trend (So sánh tiến bộ 3–6 tháng)</div>
-            <table class="mini-table">
-              <thead><tr><th>Date / Period</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
-              <tbody>
-                <tr><td>2026-10 Monthly</td><td style="color:#be123c;font-weight:600;">Below Level</td><td>On Track</td><td>On Track</td><td>On Track</td><td>Needs Attention</td></tr>
-                <tr><td>2026-11 Monthly</td><td>On Track</td><td>On Track</td><td>On Track</td><td>On Track</td><td style="color:var(--navy);font-weight:700;">Improved</td></tr>
-                <tr><td>2026-12 Monthly</td><td style="color:#047857;font-weight:600;">Above Level</td><td style="color:#047857;font-weight:600;">Above Level</td><td>On Track</td><td>On Track</td><td style="color:var(--navy);font-weight:700;">Improved</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <ul class="step-list" style="margin-top:12px;">
-            <li><span class="callout-num">1</span><div><strong>Copy Parent Summary:</strong> Bấm 1 chạm để sao chép bản tóm tắt điểm đánh giá + nhận xét giáo viên và dán gửi ngay qua Zalo cho phụ huynh.</div></li>
-            <li><span class="callout-num">2</span><div><strong>Print / PDF Report:</strong> Mở phiếu nhận xét chuẩn KAPLA (có kèm bảng tiến bộ nhiều tháng) để in hoặc lưu PDF gửi phụ huynh.</div></li>
-            <li><span class="callout-num">3</span><div><strong>Quick Care Log 1 chạm:</strong> Bấm chọn trạng thái liên hệ mà không cần gõ tay — tự động lưu lên Cloud DB và hiện ngay trên lịch sử học viên.</div></li>
-            <li><span class="callout-num">4</span><div><strong>Monthly Competency Trend:</strong> Dùng khi tư vấn tái tục để cho phụ huynh thấy rõ sự tiến bộ của bé qua từng tháng.</div></li>
-          </ul>
+      <div class="guide-block">
+        <h3>2. Kiểm tra đầu việc mỗi sáng — Academic Overview</h3>
+        <p class="sub">Mỗi sáng mở trang <span class="ui-label">Academic Overview</span> là thấy ngay tất cả việc cần ưu tiên của riêng mình.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/01-overview.png" alt="Việc cần làm trên Academic Overview" />
+          <div class="red-box" style="left:49.5%; top:1.1%; width:20.6%; height:4.3%;"><span class="red-num bottom-left">1</span></div>
+          <div class="red-box" style="left:20.4%; top:31.8%; width:76.3%; height:19.8%;"><span class="red-num">2</span></div>
         </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div>Dùng ô <span class="ui-label">Search student, class, or staff...</span> bất cứ lúc nào phụ huynh gọi tới để mở hồ sơ bé trong 2 giây.</div></li>
+          <li><span class="legend-badge">2</span><div>Xem ngay 4 ô ưu tiên: <strong>Pending Evaluations</strong> (chưa đánh giá), <strong>Assigned Feedback</strong> (phản hồi được giao), <strong>Open Interventions</strong> (can thiệp đang mở), và <strong>Expiring Tuition</strong> (học phí sắp hết hạn trong 30 ngày).</div></li>
+        </ul>
       </div>
     </section>
 
     <!-- =================================================================== -->
-    <!-- PANEL 4: TEACHER -->
+    <!-- ROLE 4: TEACHER -->
     <!-- =================================================================== -->
     <section id="panel-teacher" class="role-panel">
-      <div class="role-header-card">
-        <div>
-          <span class="role-badge">GIẢNG DẠY &amp; ĐÁNH GIÁ HỌC THUẬT</span>
-          <h2 style="font-size:19px; color:var(--navy);">Main Teacher &amp; Supplementary Teacher</h2>
-          <p style="font-size:13px; color:var(--muted); margin-top:2px;">Chỉ hiển thị đúng các lớp và học viên mình trực tiếp giảng dạy. Tập trung chấm đánh giá cuối tháng nhanh gọn và chính xác.</p>
-          <div class="pill-list">
-            <span class="pill ok">✓ Chấm nhanh cả lớp (Class Batch Grid)</span>
-            <span class="pill ok">✓ Chấm chi tiết từng học viên (+ Add Assessment)</span>
-            <span class="pill ok">✓ Sửa lại đánh giá nhập nhầm (Edit)</span>
-            <span class="pill ok">✓ Xuất danh sách điểm danh lớp (Roster)</span>
-            <span class="pill no">✗ Không thêm/xóa học viên &amp; ẩn quản trị</span>
+      <div class="role-intro">
+        <h2>Vai trò: Main Teacher &amp; Supplementary Teacher (Giáo viên)</h2>
+        <p>Tài khoản giáo viên được lọc gọn gàng, chỉ hiển thị đúng các lớp và học viên mình trực tiếp giảng dạy để thao tác nhanh nhất.</p>
+        <div class="feature-chips">
+          <div class="feature-chip">
+            <strong>Competency Assessments</strong>
+            <span>Chấm đánh giá cuối tháng cực nhanh cho cả lớp trên 1 bảng (Class Batch Grid) hoặc chấm từng học viên, và bấm Edit nếu cần sửa lại.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Student Records (Chỉ xem lớp dạy)</strong>
+            <span>Xem danh sách học viên lớp mình dạy và mở hồ sơ để xem lịch sử học tập của từng bé.</span>
+          </div>
+          <div class="feature-chip">
+            <strong>Branches &amp; Classes</strong>
+            <span>Bấm nút Roster cạnh tên lớp mình dạy để tải file Excel danh sách điểm danh.</span>
           </div>
         </div>
       </div>
 
-      <!-- Mockup: Class Batch Assessment Grid -->
-      <div class="mockup">
-        <div class="mockup-chrome">
-          <div class="chrome-dots"><span></span><span></span><span></span></div>
-          <span class="chrome-url">https://kapla.io.vn/assessments</span>
-          <span>Mô phỏng 2 chế độ chấm Đánh giá 4 kỹ năng</span>
+      <div class="guide-block">
+        <h3>1. Cách chấm Đánh giá cuối tháng nhanh nhất — Competency Assessments</h3>
+        <p class="sub">Bạn có 2 lựa chọn: chấm nhanh cả lớp trên 1 bảng (<span class="ui-label">Class Batch Grid</span>) hoặc bấm <span class="ui-label">+ Add Assessment</span> để chấm chi tiết từng bé.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/04-assessments-batch.png" alt="Chấm nhanh cả lớp trên Class Batch Grid" />
+          <div class="red-box" style="left:50.3%; top:24.4%; width:10.3%; height:4.0%;"><span class="red-num">1</span></div>
+          <div class="red-box" style="left:20.6%; top:50.0%; width:19.5%; height:7.0%;"><span class="red-num">2</span></div>
+          <div class="red-box" style="left:77.2%; top:52.2%; width:8.9%; height:4.8%;"><span class="red-num">3</span></div>
+          <div class="red-box" style="left:86.0%; top:52.2%; width:9.9%; height:4.8%;"><span class="red-num top-right">4</span></div>
         </div>
-        <div class="mockup-body">
-          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
-            <div style="display:flex; gap:4px; background:#f1f5f9; padding:4px; border-radius:8px;">
-              <span class="mock-chip" style="border:none;background:transparent;">Completed Assessments</span>
-              <span class="mock-chip" style="border:none;background:transparent;">Pending Students</span>
-              <span class="mock-chip navy"><span class="callout-num" style="width:16px;height:16px;font-size:10px;background:#fff;color:var(--navy);">1</span> Class Batch Grid</span>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <span class="mock-chip"><span class="callout-num" style="width:16px;height:16px;font-size:10px;">2</span> Set All On Track</span>
-              <span class="mock-chip navy"><span class="callout-num" style="width:16px;height:16px;font-size:10px;background:#fff;color:var(--navy);">3</span> Save Selected (12)</span>
-            </div>
-          </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div>Vào mục <span class="ui-label">Competency Assessments</span> → bấm thẻ <span class="ui-label">Class Batch Grid</span>.</div></li>
+          <li><span class="legend-badge">2</span><div>Chọn lớp của bạn tại ô <span class="ui-label">SELECT CLASS</span> — toàn bộ học viên lớp đó sẽ hiện ra ngay bên dưới.</div></li>
+          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Set All On Track</span> để điền sẵn mức chuẩn cho cả lớp, rồi chỉ cần chọn lại các bé <span class="ui-label">Above Level</span> hoặc <span class="ui-label">Below Level</span> và gõ nhận xét ngắn nếu cần.</div></li>
+          <li><span class="legend-badge">4</span><div>Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ cả lớp trong 1 lần bấm. Nếu lỡ bấm nhầm điểm, chuyển sang thẻ <span class="ui-label">Completed Assessments</span> và bấm nút <span class="ui-label">Edit</span> để sửa lại.</div></li>
+        </ul>
+      </div>
 
-          <table class="mini-table">
-            <thead>
-              <tr><th>✓</th><th>Student</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th><th>Notes</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>☑</td>
-                <td><strong>Bùi Minh Anh</strong><br/><span style="color:var(--subtle);font-size:10px;">KAP-PH-243</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td><span class="mock-chip green">Above Level ▾</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td>Improved</td>
-                <td>Confident speaker</td>
-              </tr>
-              <tr style="background:#fff1f2;">
-                <td>☑</td>
-                <td><strong>Lê Kiến An</strong> <span class="mock-chip rose" style="padding:1px 5px;font-size:9px;">Risk</span><br/><span style="color:var(--subtle);font-size:10px;">KAP-PH-242</span></td>
-                <td><span class="mock-chip rose">Below Level ▾</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td><span class="mock-chip">On Track ▾</span></td>
-                <td>Needs Attention</td>
-                <td>Needs phonics review</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <ul class="step-list" style="margin-top:12px;">
-            <li><span class="callout-num">1</span><div><strong>Chọn tab <code>Class Batch Grid</code></strong> (hoặc giữ nguyên nút <code>+ Add Assessment</code> nếu muốn chấm chi tiết từng học viên).</div></li>
-            <li><span class="callout-num">2</span><div><strong>Bấm <code>Set All On Track</code></strong> để điền nhanh mức chuẩn cho cả lớp, sau đó chỉ chỉnh lại các bé nổi trội (<code>Above Level</code>) hoặc cần kèm thêm (<code>Below Level</code>).</div></li>
-            <li><span class="callout-num">3</span><div><strong>Bấm <code>Save Selected</code></strong> để lưu đồng loạt toàn bộ lớp lên Cloud DB trong 1 giây. Nếu lỡ bấm nhầm, quay lại tab <code>Completed Assessments</code> và bấm <code>Edit</code> để sửa ngay.</div></li>
-          </ul>
+      <div class="guide-block">
+        <h3>2. Tải danh sách điểm danh lớp học — Branches &amp; Classes</h3>
+        <p class="sub">Cần danh sách học viên để in điểm danh hoặc ghi chú trên lớp, chỉ cần 1 lần bấm.</p>
+        <div class="shot-frame">
+          <img src="./guide-images/06-branches-classes.png" alt="Xuất danh sách lớp Roster" />
+          <div class="red-box" style="left:86.8%; top:11.3%; width:4.7%; height:4.0%;"><span class="red-num">1</span></div>
         </div>
+        <ul class="legend">
+          <li><span class="legend-badge">1</span><div>Vào <span class="ui-label">Branches &amp; Classes</span> → kéo xuống phần danh sách lớp → bấm nút <span class="ui-label">Roster</span> cạnh lớp bạn dạy để tải file Excel danh sách đầy đủ tên, nickname, ngày sinh và SĐT phụ huynh.</div></li>
+        </ul>
       </div>
     </section>
 
     <!-- =================================================================== -->
-    <!-- ALWAYS VISIBLE: FAQ -->
+    <!-- COMMON FAQ -->
     <!-- =================================================================== -->
-    <section class="section" style="margin-top:32px;">
-      <h2 class="section-title">Câu hỏi thường gặp &amp; Xử lý nhanh (FAQ)</h2>
-      <p class="section-sub">Bấm vào từng câu hỏi để xem hướng dẫn chi tiết.</p>
+    <h2 class="divider-title">Câu hỏi thường gặp khi sử dụng</h2>
 
-      <details open>
-        <summary>1. Tôi vừa thêm học sinh hoặc chấm điểm xong, máy đồng nghiệp có thấy ngay không?</summary>
-        <p><strong>Có.</strong> 100% dữ liệu lưu trực tiếp trên Supabase Cloud DB và đồng bộ Realtime. Đồng nghiệp thấy ngay sau 1–2 giây mà không cần tải lại trang (hoặc có thể bấm nút <strong>Refresh</strong> tròn trên TopBar).</p>
-      </details>
+    <details open>
+      <summary>1. Cách đổi mật khẩu an toàn bằng mã xác nhận gửi về email?</summary>
+      <p>Bấm vào <strong>ảnh đại diện góc trên bên phải</strong> → chọn <span class="ui-label">Change Password</span> → bấm <span class="ui-label">Send Verification OTP</span>. Hệ thống sẽ gửi một <strong>mã xác nhận gồm 6 chữ số</strong> về email của bạn (hiệu lực 10 phút). Mở email lấy 6 số đó, nhập vào ô xác nhận kèm mật khẩu mới rồi bấm <span class="ui-label">Verify OTP &amp; Update Password</span>.</p>
+    </details>
 
-      <details>
-        <summary>2. Muốn đăng xuất để đăng nhập tài khoản khác trên cùng 1 máy tính?</summary>
-        <p>Bấm vào <strong>Avatar góc trên bên phải</strong> → chọn <strong>Sign Out</strong>. Hệ thống tự động xóa sạch phiên cũ để bạn đăng nhập tài khoản mới mà không bị tự động quay về tài khoản trước đó.</p>
-      </details>
+    <details>
+      <summary>2. Tôi cập nhật dữ liệu xong, máy đồng nghiệp có thấy ngay không?</summary>
+      <p><strong>Có.</strong> Mọi thông tin học viên, điểm đánh giá, lịch sử chăm sóc và học phí đều tự động đồng bộ ngay sang máy của tất cả đồng nghiệp trong trung tâm sau 1–2 giây.</p>
+    </details>
 
-      <details>
-        <summary>3. Vì sao một số học viên hiện <code>Tuition Expiry: N/A</code> hoặc <code>Parent &amp; Phone: N/A</code>?</summary>
-        <p>Đây là các học viên mới nhập từ danh sách DotB (chưa có ngày hết hạn học phí hoặc SĐT phụ huynh). CM / EC / HRT có thể cập nhật trực tiếp từng học viên hoặc dùng nút <strong>Import Tuition / Parent</strong> để cập nhật hàng loạt bằng Excel.</p>
-      </details>
+    <details>
+      <summary>3. Muốn đổi sang tài khoản khác trên cùng một máy tính thì làm sao?</summary>
+      <p>Bấm vào <strong>ảnh đại diện góc trên bên phải</strong> → chọn <span class="ui-label">Sign Out</span> để đăng xuất hẳn tài khoản cũ, sau đó nhập email và mật khẩu tài khoản mới.</p>
+    </details>
 
-      <details>
-        <summary>4. Tôi không nhận được mã OTP 6 số khi đổi mật khẩu?</summary>
-        <p>Vui lòng kiểm tra thêm thư mục <strong>Spam / Junk / Promotions</strong>. Lưu ý tài khoản cần dùng <strong>email thật có hộp thư nhận thư</strong> (các email nội bộ thử nghiệm chưa tạo hộp thư sẽ không nhận được OTP). Sau 60 giây bạn có thể bấm <strong>Resend OTP</strong> để gửi lại.</p>
-      </details>
-
-      <details>
-        <summary>5. Khi Import file DotB báo có học viên bị bỏ qua (Duplicate / Skipped)?</summary>
-        <p>Đây là cơ chế chống trùng lặp tự động của hệ thống: học viên đó đã có trong dữ liệu (khớp Họ tên + Lớp / Ngày sinh), hệ thống tự giữ nguyên hồ sơ cũ để tránh tạo trùng mã học viên hoặc làm mất lịch sử đánh giá trước đó.</p>
-      </details>
-
-      <div class="note">
-        <strong>Mẹo sử dụng nhanh:</strong> Bạn có thể lưu trang này vào dấu trang trình duyệt (Bookmark) hoặc bấm nút <strong>In / Lưu PDF</strong> ở góc trên bên phải để gửi trực tiếp cho nhân sự mới của KAPLA.
-      </div>
-    </section>
+    <details>
+      <summary>4. Tại sao một số học viên hiện Tuition Expiry là N/A hoặc Parent &amp; Phone là N/A?</summary>
+      <p>Nghĩa là học viên đó chưa được nhập ngày hết hạn học phí hoặc số điện thoại phụ huynh. Bạn có thể bấm trực tiếp vào học viên để bổ sung hoặc dùng nút <span class="ui-label">Import Tuition / Parent</span> để cập nhật hàng loạt bằng file Excel.</p>
+    </details>
 
   </main>
 
@@ -950,28 +654,25 @@
       const tabs = document.querySelectorAll('.role-tab');
       const panels = document.querySelectorAll('.role-panel');
 
-      function activateRole(role) {
-        tabs.forEach((btn) => {
-          const isMatch = btn.getAttribute('data-role') === role;
-          btn.classList.toggle('active', isMatch);
-          btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+      function showRole(role) {
+        tabs.forEach((t) => {
+          const active = t.getAttribute('data-role') === role;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
         });
-        panels.forEach((panel) => {
-          panel.classList.toggle('active', panel.id === 'panel-' + role);
+        panels.forEach((p) => {
+          p.classList.toggle('active', p.id === 'panel-' + role);
         });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
-      tabs.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activateRole(btn.getAttribute('data-role'));
-        });
+      tabs.forEach((t) => {
+        t.addEventListener('click', () => showRole(t.getAttribute('data-role')));
       });
 
-      // Support URL hash like #cm, #ht, #hrt, #teacher
-      const hashRole = (window.location.hash || '').replace('#', '').trim().toLowerCase();
-      if (['all', 'cm', 'ht', 'hrt', 'teacher'].includes(hashRole)) {
-        activateRole(hashRole);
+      const hash = (window.location.hash || '').replace('#', '').toLowerCase();
+      if (['cm', 'ht', 'hrt', 'teacher'].includes(hash)) {
+        showRole(hash);
       }
     })();
   </script>
