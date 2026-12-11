@@ -17,6 +17,13 @@ import {
   FeedbackService,
   InterventionService,
 } from '../../lib/supabase';
+import {
+  SECTION_TO_PATH,
+  SECTION_TO_TITLE,
+  getSectionFromPath,
+  isAuthPath,
+  syncBrowserPath,
+} from '../../utils/routes';
 
 const StaffApprovalView = lazy(() =>
   import('./StaffApprovalView').then((m) => ({ default: m.StaffApprovalView }))
@@ -54,7 +61,12 @@ const AutomatedEmailsView = lazy(() =>
 
 export const AppLayout: React.FC = () => {
   const { currentBranch, refreshProfile, profile, activeRole } = useAuth();
-  const [activeSection, setActiveSection] = useState<DashboardNavSection>('overview');
+  const [activeSection, setActiveSection] = useState<DashboardNavSection>(() => {
+    if (typeof window !== 'undefined') {
+      return getSectionFromPath(window.location.pathname) || 'overview';
+    }
+    return 'overview';
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -89,6 +101,33 @@ export const AppLayout: React.FC = () => {
       setActiveSection('overview');
     }
   }, [canManageStaffAndClasses, activeSection]);
+
+  // Sync browser URL & document.title whenever Dashboard section changes
+  useEffect(() => {
+    const targetPath = SECTION_TO_PATH[activeSection] || '/overview';
+    // Replace history entry when transitioning from /login or / so Back doesn't bounce to login
+    const shouldReplace = isAuthPath(window.location.pathname);
+    syncBrowserPath(targetPath, {
+      replace: shouldReplace,
+      title: SECTION_TO_TITLE[activeSection],
+    });
+  }, [activeSection]);
+
+  // Support browser Back / Forward buttons across Dashboard sections
+  useEffect(() => {
+    const onPopState = () => {
+      const nextSection = getSectionFromPath(window.location.pathname);
+      if (nextSection) {
+        if (!canManageStaffAndClasses && nextSection === 'staff_roles') {
+          setActiveSection('overview');
+        } else {
+          setActiveSection(nextSection);
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [canManageStaffAndClasses]);
 
   // Load live operational counts for Sidebar badge & TopBar Alerts Bell
   const checkOperationalCounts = async () => {

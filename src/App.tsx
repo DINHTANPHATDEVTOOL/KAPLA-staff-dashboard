@@ -2,7 +2,7 @@
 // KAPLA Staff Dashboard — Root Application & Authentication State Machine
 // ==============================================================================
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginForm } from './components/auth/LoginForm';
 import { RegisterForm } from './components/auth/RegisterForm';
@@ -13,9 +13,61 @@ import { ResetPasswordForm } from './components/auth/ResetPasswordForm';
 import { DisabledAccountScreen } from './components/auth/DisabledAccountScreen';
 import { AppLayout } from './components/dashboard/AppLayout';
 import { Loader2 } from 'lucide-react';
+import {
+  AUTH_SCREEN_TO_PATH,
+  AUTH_SCREEN_TO_TITLE,
+  AuthScreenRoute,
+  getAuthScreenFromPath,
+  syncBrowserPath,
+} from './utils/routes';
 
 export function AppContent() {
-  const { user, profile, authScreen, loading } = useAuth();
+  const { user, profile, authScreen, setAuthScreen, loading } = useAuth();
+
+  // Initialize authScreen from URL when visiting /register or /forgot-password directly
+  useEffect(() => {
+    if (loading || user) return;
+    const fromUrl = getAuthScreenFromPath(window.location.pathname);
+    if (fromUrl && fromUrl !== authScreen && (fromUrl === 'register' || fromUrl === 'forgot-password' || fromUrl === 'login')) {
+      setAuthScreen(fromUrl);
+    }
+  }, [loading, user]);
+
+  // Keep browser URL & document.title synced for all non-dashboard auth states
+  useEffect(() => {
+    if (loading) return;
+
+    let activeAuthRoute: AuthScreenRoute | null = null;
+    if (!user) {
+      activeAuthRoute = (authScreen as AuthScreenRoute) || 'login';
+    } else if (!user.emailConfirmed) {
+      activeAuthRoute = 'verify-email';
+    } else if (!profile || profile.status === 'pending') {
+      activeAuthRoute = 'pending-approval';
+    } else if (profile.status === 'inactive') {
+      activeAuthRoute = 'disabled';
+    }
+
+    if (activeAuthRoute) {
+      const targetPath = AUTH_SCREEN_TO_PATH[activeAuthRoute] || '/login';
+      const replace = window.location.pathname === '/' || !getAuthScreenFromPath(window.location.pathname);
+      syncBrowserPath(targetPath, {
+        replace,
+        title: AUTH_SCREEN_TO_TITLE[activeAuthRoute],
+      });
+    }
+  }, [loading, user, profile, authScreen]);
+
+  // Support browser Back/Forward while on auth pages
+  useEffect(() => {
+    if (user) return;
+    const onPopState = () => {
+      const fromUrl = getAuthScreenFromPath(window.location.pathname);
+      if (fromUrl) setAuthScreen(fromUrl);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [user, setAuthScreen]);
 
   // Loading state
   if (loading) {
