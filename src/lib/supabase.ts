@@ -5531,6 +5531,16 @@ export const StaffService = {
 // Phase T04: AssessmentService & InterventionService
 // ==============================================================================
 
+function sanitizeJoinedStudent(stu: any): any {
+  if (!stu) return stu;
+  const rawExpiry = stu.tuition_expiry_date ? String(stu.tuition_expiry_date) : '';
+  const cleanExpiry = rawExpiry.startsWith('1970-01-01') ? '' : rawExpiry;
+  return {
+    ...stu,
+    tuition_expiry_date: cleanExpiry,
+  };
+}
+
 export const AssessmentService = {
   async getAssessments(branchId?: string, classId?: string): Promise<StudentAssessment[]> {
     if (realSupabase) {
@@ -5549,10 +5559,13 @@ export const AssessmentService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((a: any) => ({
-          ...a,
-          assessed_by_name: a.assessor?.full_name || 'Teacher',
-        }));
+        return data
+          .filter((a: any) => !String(a.period || '').startsWith('PROD_TEST_'))
+          .map((a: any) => ({
+            ...a,
+            student: sanitizeJoinedStudent(a.student),
+            assessed_by_name: a.assessor?.full_name || 'Teacher',
+          }));
       }
       if (await hasActiveCloudSession()) return [];
     }
@@ -5653,6 +5666,7 @@ export const InterventionService = {
           const parsedStaff = extractAssignedStaffFromText(i.action_plan);
           return {
             ...i,
+            student: sanitizeJoinedStudent(i.student),
             action_plan: parsedStaff.cleanText || i.action_plan,
             assigned_staff_name: i.assigned_staff?.full_name || parsedStaff.staffName || 'Unassigned',
             verified_by_name: i.verifier?.full_name,

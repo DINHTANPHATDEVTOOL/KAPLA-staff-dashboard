@@ -151,14 +151,20 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
     };
   }, [student, isOpen]);
 
-  // Tuition calculation
+  // Tuition calculation (never treat 1970-01-01 DB sentinel or blank as expired)
+  const hasRealTuitionExpiry = Boolean(
+    student?.tuition_expiry_date &&
+      student.tuition_expiry_date.trim() !== '' &&
+      !student.tuition_expiry_date.startsWith('1970-01-01')
+  );
+
   const tuitionInfo = useMemo(() => {
-    if (!student || !student.tuition_expiry_date) {
-      return { days: 0, status: 'safe', label: 'Not Set', color: 'bg-slate-50 text-slate-600 border-slate-200' };
+    if (!student || !hasRealTuitionExpiry) {
+      return { days: 0, status: 'safe', label: 'N/A', color: 'bg-slate-50 text-slate-600 border-slate-200' };
     }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const expiry = new Date(student.tuition_expiry_date);
+    const expiry = new Date(student.tuition_expiry_date!);
     expiry.setHours(0, 0, 0, 0);
     const diffTime = expiry.getTime() - today.getTime();
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -599,16 +605,17 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sky-100 mt-1.5 font-light">
                   <span className="flex items-center gap-1">
                     <GraduationCap className="w-3.5 h-3.5 text-sky-300" />
-                    <strong>{student.current_class?.name || ('Unassigned Class')}</strong>
-                    {student.current_class?.level && ` (${student.current_class.level})`}
+                    <strong>{student.current_class?.name || assessments[0]?.class?.name || 'N/A'}</strong>
+                    {(student.current_class?.level || assessments[0]?.class?.level) &&
+                      ` (${student.current_class?.level || assessments[0]?.class?.level})`}
                   </span>
                   <span>•</span>
                   <span>
-                    {'Teacher'}: {student.assigned_teacher_name || student.current_class?.main_teacher_name || 'Unassigned'}
+                    {'Teacher'}: {student.assigned_teacher_name || student.current_class?.main_teacher_name || assessments[0]?.class?.main_teacher_name || 'N/A'}
                   </span>
                   <span>•</span>
                   <span>
-                    HRT: {student.assigned_hrt?.full_name || student.effective_hrt_name || 'Unassigned'}
+                    HRT: {student.assigned_hrt?.full_name || student.effective_hrt_name || student.current_class?.default_hrt_name || 'N/A'}
                   </span>
                 </div>
               </div>
@@ -642,7 +649,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-[#043264] hover:bg-sky-50 font-semibold text-xs transition-colors shadow-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  {'+ Assessment'}
+                  {'Assessment'}
                 </button>
               )}
 
@@ -683,7 +690,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                 {'Parent & Phone'}
               </span>
               <span className="font-semibold text-white truncate block">
-                {student.parent_name} • {student.parent_phone}
+                {[student.parent_name?.trim(), student.parent_phone?.trim()].filter(Boolean).join(' • ') || 'N/A'}
               </span>
             </div>
             <div className="bg-white/10 rounded-xl px-3 py-1.5 backdrop-blur-xs">
@@ -691,7 +698,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                 {'Tuition Expiry'}
               </span>
               <span className="font-semibold text-white font-mono block">
-                {student.tuition_expiry_date ? `${student.tuition_expiry_date} (${tuitionInfo.label})` : 'Not Set (Pending)'}
+                {hasRealTuitionExpiry ? `${student.tuition_expiry_date} (${tuitionInfo.label})` : 'N/A'}
               </span>
             </div>
             <div className="bg-white/10 rounded-xl px-3 py-1.5 backdrop-blur-xs">
