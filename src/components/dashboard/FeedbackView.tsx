@@ -186,24 +186,34 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
     const unsubClasses = subscribeToTableChanges('classes', loadData);
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
+    const unsubSuppMeta = subscribeToTableChanges('supplementary_sessions', loadData);
     return () => {
       unsubFeedbacks();
       unsubStudents();
       unsubClasses();
       unsubProfiles();
       unsubMemberships();
+      unsubSuppMeta();
     };
   }, [currentBranch?.id]);
 
-  // Handle student select auto-fill parent info
+  // Handle student select auto-fill parent info (ignore blank/placeholder values)
   const handleStudentSelect = (studentId: string) => {
     const s = students.find((st) => st.id === studentId);
+    const cleanParentName =
+      s?.parent_name && s.parent_name.trim().toLowerCase() !== 'parent' && s.parent_name.trim() !== '—'
+        ? s.parent_name
+        : '';
+    const cleanParentPhone =
+      s?.parent_phone && s.parent_phone.trim().toUpperCase() !== 'N/A' && s.parent_phone.trim() !== '—'
+        ? s.parent_phone
+        : '';
     setNewFeedback((prev) => ({
       ...prev,
       student_id: studentId,
-      parent_name: s?.parent_name || '',
-      parent_phone: s?.parent_phone || '',
-      assigned_staff_id: s?.assigned_hrt_id || prev.assigned_staff_id,
+      parent_name: cleanParentName,
+      parent_phone: cleanParentPhone,
+      assigned_staff_id: s?.assigned_hrt_id || s?.current_class?.default_hrt_id || prev.assigned_staff_id,
     }));
   };
 
@@ -218,20 +228,22 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
     setMessage(null);
     try {
       const selectedStudent = students.find((s) => s.id === newFeedback.student_id);
-      const assignedStaff = staffs.find((p) => p.id === newFeedback.assigned_staff_id);
-      const assignedStaffName = assignedStaff?.full_name || selectedStudent?.effective_hrt_name || 'Designated Staff';
+      const assignedStaff = newFeedback.assigned_staff_id
+        ? staffs.find((p) => p.id === newFeedback.assigned_staff_id)
+        : undefined;
+      const assignedStaffName = assignedStaff?.full_name || 'Unassigned';
       const ownerName = profile?.full_name || profile?.email || 'Logged Staff';
 
       await FeedbackService.createFeedback({
         student_id: newFeedback.student_id,
         branch_id: selectedStudent?.branch_id || currentBranch?.id || '',
-        parent_name: newFeedback.parent_name || 'Parent',
-        parent_phone: newFeedback.parent_phone || 'N/A',
+        parent_name: newFeedback.parent_name.trim() || 'Parent',
+        parent_phone: newFeedback.parent_phone.trim() || 'N/A',
         feedback_type: newFeedback.feedback_type,
         channel: newFeedback.channel,
         content: newFeedback.content.trim(),
         assigned_staff_id: newFeedback.assigned_staff_id || undefined,
-        assigned_staff_name: assignedStaffName,
+        assigned_staff_name: assignedStaff?.full_name,
         owner_id: profile?.id,
         owner_name: ownerName,
         due_date: newFeedback.due_date,
@@ -477,54 +489,44 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Metrics Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
-            <MessageSquareHeart className="w-6 h-6" />
+      {/* Unified Clean White KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'Total Inquiries'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-slate-900">{stats.total}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'Total Inquiries'}
-            </div>
-          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.total}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Logged feedback cases</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-            <AlertCircle className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'New Inquiries'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-amber-700">{stats.open}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'New Inquiries'}
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.open}</span>
+            {stats.open > 0 && <span className="w-2 h-2 rounded-full bg-amber-500" />}
           </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Awaiting response</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-lg">
-            <Clock className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'In Progress'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-indigo-700">{stats.inProgress}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'In Progress'}
-            </div>
-          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.inProgress}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Active staff follow-up</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-            <CheckCircle2 className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'Resolved'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-emerald-700">{stats.resolved}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'Resolved'}
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.resolved}</span>
+            {stats.resolved > 0 && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
           </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Closed parent cases</div>
         </div>
       </div>
 

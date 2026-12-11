@@ -4,7 +4,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
-import { TopBar } from './TopBar';
+import { TopBar, OperationalAlertSummary } from './TopBar';
 import { OverviewView } from './OverviewView';
 import { StaffApprovalView } from './StaffApprovalView';
 import { BranchesClassesView } from './BranchesClassesView';
@@ -19,7 +19,14 @@ import { ActivityLogsView } from './ActivityLogsView';
 import { AutomatedEmailsView } from './AutomatedEmailsView';
 import { DashboardNavSection, UserProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { MockStorageService, realSupabase, subscribeToTableChanges } from '../../lib/supabase';
+import {
+  MockStorageService,
+  realSupabase,
+  subscribeToTableChanges,
+  StudentService,
+  FeedbackService,
+  InterventionService,
+} from '../../lib/supabase';
 import { Construction, Shield } from 'lucide-react';
 
 export const AppLayout: React.FC = () => {
@@ -28,6 +35,19 @@ export const AppLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [prefillIntervention, setPrefillIntervention] = useState<{
+    studentId: string;
+    assessmentId?: string;
+    issue?: string;
+  } | null>(null);
+  const [alertSummary, setAlertSummary] = useState<OperationalAlertSummary>({
+    pendingApprovals: 0,
+    openFeedbacks: 0,
+    activeInterventions: 0,
+    pendingCareTasks: 0,
+    expiringTuition: 0,
+  });
 
   const isSysAdmin = profile?.system_role === 'system_admin';
   const isCM = activeRole === 'CM';
@@ -42,40 +62,72 @@ export const AppLayout: React.FC = () => {
     }
   }, [canManageStaffAndClasses, activeSection]);
 
-  // Check pending approval count for sidebar badge
-  const checkPendingCount = async () => {
+  // Load live operational counts for Sidebar badge & TopBar Alerts Bell
+  const checkOperationalCounts = async () => {
     try {
+      let pendingApprovals = 0;
       if (realSupabase) {
         const { count } = await realSupabase
           .from('profiles')
           .select('*', { count: 'exact', head: true })
           .eq('status', 'pending');
-        setPendingCount(count || 0);
+        pendingApprovals = count || 0;
       } else {
         const profiles = MockStorageService.getProfiles();
-        const count = profiles.filter((p) => p.status === 'pending').length;
-        setPendingCount(count);
+        pendingApprovals = profiles.filter((p) => p.status === 'pending').length;
       }
+      setPendingCount(pendingApprovals);
+
+      const branchId = currentBranch?.id;
+      const [stuList, fbList, intList, taskList] = await Promise.all([
+        StudentService.getStudents(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
+        FeedbackService.getFeedbacks(branchId),
+        InterventionService.getInterventions(branchId),
+        StudentService.getCareTasks(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
+      ]);
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const expiringTuition = stuList.filter((s) => {
+        if (!s.tuition_expiry_date || s.tuition_expiry_date.startsWith('1970-01-01')) return false;
+        const exp = new Date(s.tuition_expiry_date);
+        exp.setHours(0, 0, 0, 0);
+        return Math.ceil((exp.getTime() - today.getTime()) / 86400000) <= 30;
+      }).length;
+
+      setAlertSummary({
+        pendingApprovals,
+        openFeedbacks: fbList.filter((f) => f.status === 'open' || f.status === 'in_progress').length,
+        activeInterventions: intList.filter((i) => i.status !== 'verified').length,
+        pendingCareTasks: taskList.filter((t) => t.status === 'pending' || t.status === 'in_progress').length,
+        expiringTuition,
+      });
     } catch {
-      // ignore
+      // ignore transient errors
     }
   };
 
   useEffect(() => {
-    checkPendingCount();
-    const unsubProfiles = subscribeToTableChanges('profiles', checkPendingCount);
-    return () => {
-      unsubProfiles();
-    };
-  }, [activeSection]);
+    checkOperationalCounts();
+    const unsubs = [
+      subscribeToTableChanges('profiles', checkOperationalCounts),
+      subscribeToTableChanges('students', checkOperationalCounts),
+      subscribeToTableChanges('parent_feedbacks', checkOperationalCounts),
+      subscribeToTableChanges('interventions', checkOperationalCounts),
+      subscribeToTableChanges('student_tasks', checkOperationalCounts),
+      subscribeToTableChanges('renewal_tracking', checkOperationalCounts),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, [activeSection, currentBranch?.id, profile?.id, isSysAdmin, canManageStaffAndClasses]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       await refreshProfile();
-      await checkPendingCount();
+      await checkOperationalCounts();
+      setRefreshTick((prev) => prev + 1);
     } finally {
-      setTimeout(() => setRefreshing(false), 400);
+      setTimeout(() => setRefreshing(false), 350);
     }
   };
 
@@ -128,9 +180,11 @@ export const AppLayout: React.FC = () => {
           onRefreshData={handleRefresh}
           refreshing={refreshing}
           onNavigate={setActiveSection}
+          alertSummary={alertSummary}
+          canViewStaffApprovals={canManageStaffAndClasses}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main key={refreshTick} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeSection === 'overview' && (
             <OverviewView onNavigate={setActiveSection} />
           )}
@@ -152,11 +206,20 @@ export const AppLayout: React.FC = () => {
           )}
 
           {activeSection === 'assessments' && (
-            <AssessmentsView onNavigateToIntervention={() => setActiveSection('interventions')} />
+            <AssessmentsView
+              onNavigateToIntervention={(studentId, assessmentId, issue) => {
+                setPrefillIntervention({ studentId, assessmentId, issue });
+                setActiveSection('interventions');
+              }}
+            />
           )}
 
           {activeSection === 'interventions' && (
-            <InterventionsView onNavigate={setActiveSection} />
+            <InterventionsView
+              onNavigate={setActiveSection}
+              prefillIntervention={prefillIntervention}
+              onClearPrefill={() => setPrefillIntervention(null)}
+            />
           )}
 
           {activeSection === 'feedback' && (

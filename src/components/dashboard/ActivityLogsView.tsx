@@ -23,7 +23,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AuditLog } from '../../types';
-import { MockStorageService, realSupabase, subscribeToTableChanges } from '../../lib/supabase';
+import { AuditNoteService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const ActivityLogsView: React.FC = () => {
   const { currentBranch, profile } = useAuth();
@@ -45,29 +45,20 @@ export const ActivityLogsView: React.FC = () => {
     const fetchLogs = async () => {
       setLoading(true);
       try {
-        if (realSupabase) {
-          let query = realSupabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100);
-          if (!isSystemAdmin && currentBranch?.id) {
-            query = query.eq('branch_id', currentBranch.id);
-          }
-          const { data } = await query;
-          if (data) setLogs(data);
-        } else {
-          let allLogs = MockStorageService.getAuditLogs();
-          if (!isSystemAdmin && currentBranch?.id) {
-            allLogs = allLogs.filter(
-              (l) => !l.branch_id || l.branch_id === currentBranch.id || l.branch_name?.includes(currentBranch.name)
-            );
-          }
-          setLogs(allLogs);
-        }
+        const data = await AuditNoteService.getLogsWithCloudNotes(currentBranch?.id, isSystemAdmin);
+        setLogs(data);
       } finally {
         setLoading(false);
       }
     };
 
     fetchLogs();
-    return subscribeToTableChanges('audit_logs', fetchLogs);
+    const unsubAudit = subscribeToTableChanges('audit_logs', fetchLogs);
+    const unsubNotes = subscribeToTableChanges('supplementary_sessions', fetchLogs);
+    return () => {
+      unsubAudit();
+      unsubNotes();
+    };
   }, [currentBranch?.id, isSystemAdmin]);
 
   const filteredLogs = useMemo(() => {
@@ -100,20 +91,17 @@ export const ActivityLogsView: React.FC = () => {
     setSavingNote(true);
     setNotice(null);
     try {
-      const updatedDetails = {
-        ...editingLog.details,
+      const notePayload = {
         notes: editNoteText.trim(),
         last_edited_by: profile?.email || 'Authorized Staff',
         last_edited_at: new Date().toISOString(),
       };
+      const updatedDetails = {
+        ...editingLog.details,
+        ...notePayload,
+      };
 
-      if (realSupabase) {
-        const { error } = await realSupabase
-          .from('audit_logs')
-          .update({ details: updatedDetails })
-          .eq('id', editingLog.id);
-        if (error) throw error;
-      }
+      await AuditNoteService.saveLogNote(editingLog.id, currentBranch?.id, notePayload);
 
       setLogs((prev) =>
         prev.map((l) => (l.id === editingLog.id ? { ...l, details: updatedDetails } : l))
@@ -129,46 +117,34 @@ export const ActivityLogsView: React.FC = () => {
 
   const getActionBadge = (action: string) => {
     if (action.includes('APPROVE') || action.includes('ROLE') || action.includes('MEMBERSHIP')) {
-      return 'bg-purple-50 text-purple-700 border-purple-200';
+      return 'bg-blue-50/80 text-[#043264] border-blue-200';
     }
     if (action.includes('TUITION') || action.includes('RENEWAL')) {
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
     }
     if (action.includes('INTERVENTION') || action.includes('RISK')) {
-      return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'bg-amber-50 text-amber-800 border-amber-200';
     }
-    return 'bg-blue-50 text-blue-700 border-blue-200';
+    return 'bg-slate-100 text-slate-700 border-slate-200';
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2.5 bg-blue-50 text-[#043264] rounded-xl border border-blue-100">
-              <History className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                'Activity & Operational Audit Trail'
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {`Real-time activity logs, academic follow-ups, and role audit events for ${currentBranch?.name || 'KAPLA'}`}
-              </p>
-            </div>
-          </div>
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            Activity &amp; Operational Audit Trail
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {`Immutable audit events and synchronized operational notes for ${currentBranch?.name || 'KAPLA'}`}
+          </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
-            <Lock className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Audit Protection: Deletion Prohibited</span>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 self-stretch sm:self-auto justify-center">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>{'Row-Level Security Active'}</span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
+            Audit Protection: Deletion Prohibited
+          </span>
         </div>
       </div>
 

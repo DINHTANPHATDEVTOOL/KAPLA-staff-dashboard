@@ -142,28 +142,51 @@ export const realSupabase: SupabaseClient | null = hasValidSupabaseConfig
 const forceDevMock = env.VITE_ENABLE_DEV_MOCK === 'true';
 export const isDevMockMode = Boolean(forceDevMock || realSupabase === null);
 
-// Unified Realtime Subscription Helper (Supports Cross-tab LocalStorage and Multi-device Supabase WebSockets)
+export async function hasActiveCloudSession(): Promise<boolean> {
+  if (!realSupabase) return false;
+  try {
+    const { data } = await realSupabase.auth.getSession();
+    return Boolean(data?.session);
+  } catch {
+    return false;
+  }
+}
+
+export const CLOUD_META_ROOM_PREFIX = '__KAPLA_META__:';
+const CLOUD_META_STAFF_ROOM = '__KAPLA_META__:STAFF_DIR';
+const CLOUD_META_EMAIL_LOG_ROOM = '__KAPLA_META__:EMAIL_LOG';
+const CLOUD_META_EMAIL_CFG_ROOM = '__KAPLA_META__:EMAIL_CONFIG';
+const CLOUD_META_AUDIT_NOTE_ROOM = '__KAPLA_META__:AUDIT_NOTE';
+
+// Unified Realtime Subscription Helper (Debounced to prevent UI flicker on bulk updates)
 export function subscribeToTableChanges(
   table: string,
   onChange: () => void
 ): () => void {
-  const handleStorage = () => onChange();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const triggerDebounced = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      onChange();
+    }, 60);
+  };
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('kapla-storage-change', handleStorage);
+    window.addEventListener('storage', triggerDebounced);
+    window.addEventListener('kapla-storage-change', triggerDebounced);
   }
 
   let supaChannel: any = null;
   if (realSupabase) {
     try {
       supaChannel = realSupabase
-        .channel(`rt:${table}-${Math.random().toString(36).substring(2, 7)}`)
+        .channel(`rt:${table}-${Math.random().toString(36).substring(2, 8)}`)
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table },
           () => {
-            onChange();
+            triggerDebounced();
           }
         )
         .subscribe();
@@ -173,9 +196,10 @@ export function subscribeToTableChanges(
   }
 
   return () => {
+    if (timer) clearTimeout(timer);
     if (typeof window !== 'undefined') {
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('kapla-storage-change', handleStorage);
+      window.removeEventListener('storage', triggerDebounced);
+      window.removeEventListener('kapla-storage-change', triggerDebounced);
     }
     if (supaChannel && realSupabase) {
       try {
@@ -3930,6 +3954,7 @@ export const StudentService = {
 
         return scopedData.map((s: any) => normalizeSupabaseStudentRow(s, profileNameMap));
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getStudentsForCaller(callerId, branchId, isSysAdmin, isCm);
   },
@@ -4137,6 +4162,7 @@ export const StudentService = {
         });
         return data.map((cls: any) => enrichClassWithProfileNames(cls, profileNameMap));
       }
+      if (await hasActiveCloudSession()) return [];
     }
     const all = MockStorageService.getClasses();
     if (branchId) return all.filter((c) => c.branch_id === branchId);
@@ -4257,23 +4283,30 @@ export const StudentService = {
   async _loadCloudDirectoryStaff(branchId?: string): Promise<StaffDirectoryItem[]> {
     if (!realSupabase) return [];
     try {
-      let q = realSupabase
+      let sq = realSupabase
+        .from('supplementary_sessions')
+        .select('id, branch_id, topic, notes')
+        .eq('room', CLOUD_META_STAFF_ROOM);
+      if (branchId) sq = sq.eq('branch_id', branchId);
+
+      let cq = realSupabase
         .from('classes')
         .select('id, branch_id, name, schedule')
         .like('name', `${CLOUD_STAFF_PREFIX}%`)
         .eq('status', 'inactive');
-      if (branchId) q = q.eq('branch_id', branchId);
-      const { data, error } = await q;
-      if (error || !data || data.length === 0) return [];
-      const items: StaffDirectoryItem[] = [];
-      for (const row of data) {
+      if (branchId) cq = cq.eq('branch_id', branchId);
+
+      const [{ data: metaRows }, { data: legacyRows }] = await Promise.all([sq, cq]);
+      const byEmail = new Map<string, StaffDirectoryItem>();
+
+      for (const row of legacyRows || []) {
         if (!row.schedule || !row.name?.startsWith(CLOUD_STAFF_PREFIX)) continue;
         const emailFromRow = String(row.name).slice(CLOUD_STAFF_PREFIX.length);
         try {
           const s = JSON.parse(row.schedule);
           if (s && s.n && emailFromRow) {
             const staffId = String(s.i || row.id);
-            items.push({
+            byEmail.set(emailFromRow.toLowerCase(), {
               id: staffId,
               user_id: staffId,
               full_name: String(s.n),
@@ -4281,14 +4314,40 @@ export const StudentService = {
               email: emailFromRow,
               phone: s.p ? String(s.p) : '',
               assigned_classes: [],
-              status: 'active',
+              status: s.st === 'disabled' ? 'inactive' : 'active',
+              is_auth_profile: false,
             });
           }
         } catch {
           // ignore malformed JSON
         }
       }
-      return items;
+
+      for (const row of metaRows || []) {
+        if (!row.notes) continue;
+        try {
+          const s = JSON.parse(row.notes);
+          const emailVal = String(s.email || row.topic || '').trim();
+          if (s && s.full_name && emailVal) {
+            const staffId = String(s.id || s.user_id || row.id);
+            byEmail.set(emailVal.toLowerCase(), {
+              id: staffId,
+              user_id: staffId,
+              full_name: String(s.full_name),
+              role: (s.role as StaffRole) || 'Main Teacher',
+              email: emailVal,
+              phone: s.phone ? String(s.phone) : '',
+              assigned_classes: [],
+              status: s.status === 'inactive' ? 'inactive' : 'active',
+              is_auth_profile: false,
+            });
+          }
+        } catch {
+          // ignore malformed JSON
+        }
+      }
+
+      return Array.from(byEmail.values());
     } catch {
       return [];
     }
@@ -4299,54 +4358,83 @@ export const StudentService = {
     const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
 
     const { data: existingRows } = await realSupabase
-      .from('classes')
-      .select('id, name')
+      .from('supplementary_sessions')
+      .select('id, topic')
       .eq('branch_id', targetBranch)
-      .like('name', `${CLOUD_STAFF_PREFIX}%`)
-      .eq('status', 'inactive');
+      .eq('room', CLOUD_META_STAFF_ROOM);
 
-    const existingByName = new Map<string, string>();
+    const existingByTopic = new Map<string, string>();
     (existingRows || []).forEach((r: any) => {
-      if (r.name && r.id) existingByName.set(r.name, r.id);
+      if (r.topic && r.id) existingByTopic.set(String(r.topic).toLowerCase(), r.id);
     });
 
-    const desiredNames = new Set<string>();
+    const desiredTopics = new Set<string>();
     for (const s of staffList) {
-      if (s.status && s.status !== 'active') continue;
-      const rowName = `${CLOUD_STAFF_PREFIX}${s.email.trim().toLowerCase()}`.slice(0, 100);
-      desiredNames.add(rowName);
-      const compactSchedule = JSON.stringify({
-        i: s.id,
-        n: s.full_name.slice(0, 65),
-        r: s.role,
-        p: (s.phone || '').slice(0, 20),
+      const lowerEmail = s.email.trim().toLowerCase();
+      desiredTopics.add(lowerEmail);
+      const serialized = JSON.stringify({
+        id: s.id,
+        user_id: s.user_id || s.id,
+        full_name: s.full_name,
+        role: s.role,
+        email: s.email.trim(),
+        phone: s.phone || '',
+        status: s.status === 'inactive' ? 'inactive' : 'active',
       });
 
-      const existingId = existingByName.get(rowName);
+      const existingId = existingByTopic.get(lowerEmail);
       if (existingId) {
         const { error } = await realSupabase
-          .from('classes')
-          .update({ schedule: compactSchedule, updated_at: new Date().toISOString() })
+          .from('supplementary_sessions')
+          .update({
+            title: s.full_name,
+            notes: serialized,
+            updated_at: new Date().toISOString(),
+          })
           .eq('id', existingId);
         if (error) throw error;
       } else {
-        const { error } = await realSupabase.from('classes').insert({
+        const { error } = await realSupabase.from('supplementary_sessions').insert({
           branch_id: targetBranch,
-          name: rowName,
-          level: 'SYSTEM_STAFF_META',
-          status: 'inactive',
-          schedule: compactSchedule,
+          title: s.full_name,
+          session_date: '2099-12-31',
+          start_time: '00:00',
+          end_time: '00:00',
+          room: CLOUD_META_STAFF_ROOM,
+          topic: lowerEmail,
+          target_objective: 'SYSTEM_STAFF_DIRECTORY',
+          status: 'cancelled',
+          notes: serialized,
         });
         if (error) throw error;
       }
     }
 
-    // Remove any deleted cloud staff rows for this branch
     const idsToDelete = (existingRows || [])
-      .filter((r: any) => !desiredNames.has(r.name))
+      .filter((r: any) => !desiredTopics.has(String(r.topic || '').toLowerCase()))
       .map((r: any) => r.id);
     if (idsToDelete.length > 0) {
-      await realSupabase.from('classes').delete().in('id', idsToDelete);
+      await realSupabase.from('supplementary_sessions').delete().in('id', idsToDelete);
+    }
+
+    // Also clean up any legacy __STAFF__ rows in classes if caller has CM/Admin rights
+    try {
+      const { data: legacyClasses } = await realSupabase
+        .from('classes')
+        .select('id, name')
+        .eq('branch_id', targetBranch)
+        .like('name', `${CLOUD_STAFF_PREFIX}%`)
+        .eq('status', 'inactive');
+      if (legacyClasses && legacyClasses.length > 0) {
+        const legacyDeleteIds = legacyClasses
+          .filter((r: any) => !desiredTopics.has(String(r.name).slice(CLOUD_STAFF_PREFIX.length).toLowerCase()))
+          .map((r: any) => r.id);
+        if (legacyDeleteIds.length > 0) {
+          await realSupabase.from('classes').delete().in('id', legacyDeleteIds);
+        }
+      }
+    } catch {
+      // non-blocking for HT / SOO roles
     }
   },
 
@@ -4420,12 +4508,16 @@ export const StudentService = {
             });
           }
 
-          // 2. Cloud-persisted Staff Directory entries (created/edited via Branches & Classes on Supabase Cloud)
+          // 2. Cloud-persisted Staff Directory entries (created/edited/removed via Branches & Classes on Supabase Cloud)
           for (const cs of cloudDirStaff) {
-            if (cs.status !== 'active') continue;
             const lowerEmail = cs.email.toLowerCase();
+            if (cs.status !== 'active') {
+              map.delete(lowerEmail);
+              continue;
+            }
             map.set(lowerEmail, {
               ...cs,
+              is_auth_profile: false,
               assigned_classes: findAssignedClasses(cs.id, cs.full_name),
             });
           }
@@ -4447,14 +4539,16 @@ export const StudentService = {
               phone: p.phone || existing?.phone || '',
               assigned_classes: findAssignedClasses(p.id, displayName),
               status: p.status || 'active',
+              is_auth_profile: true,
             });
           }
 
           return Array.from(map.values());
         }
       } catch (err) {
-        console.warn('[StaffList] Live sync fallback:', err);
+        console.warn('[StaffList] Live sync error:', err);
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getStaffList(branchId);
   },
@@ -4680,6 +4774,59 @@ export const StudentService = {
     return MockStorageService.updateStaffDirectory(staffId, updates);
   },
 
+  async deleteStaffDirectoryItem(staffId: string, branchId?: string): Promise<void> {
+    if (realSupabase) {
+      const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      // Guard: real Supabase auth login accounts are managed via Staff & Permissions
+      if (sanitizeUUID(staffId)) {
+        const { data: realProfile } = await realSupabase
+          .from('profiles')
+          .select('id, email')
+          .eq('id', staffId)
+          .maybeSingle();
+        if (realProfile?.id) {
+          throw new Error(
+            'Active login accounts cannot be deleted from the directory. Please suspend or manage login roles in Staff & Permissions.'
+          );
+        }
+      }
+
+      const allCurrent = await this.getStaffList(targetBranch);
+      const target = allCurrent.find((s) => s.id === staffId);
+      if (!target) return;
+
+      // Unassign from any active classes in Cloud DB
+      if (target.assigned_classes && target.assigned_classes.length > 0) {
+        await this._syncStaffClassAssignmentsToCloud({
+          staffId: target.id,
+          fullName: target.full_name,
+          email: target.email,
+          role: target.role,
+          assignedClasses: [],
+        });
+      }
+
+      const existingCloud = await this._loadCloudDirectoryStaff(targetBranch);
+      const lowerEmail = target.email.toLowerCase();
+      const isBaselineDefault = DEFAULT_PROFILES.some((p) => p.email.toLowerCase() === lowerEmail);
+
+      if (isBaselineDefault) {
+        // Persist disabled tombstone in Cloud DB so baseline teacher stays hidden across all devices
+        const nextCloud = existingCloud.filter((s) => s.email.toLowerCase() !== lowerEmail);
+        nextCloud.push({ ...target, status: 'inactive', assigned_classes: [] });
+        await this._saveCloudDirectoryStaff(targetBranch, nextCloud);
+      } else {
+        const nextCloud = existingCloud.filter(
+          (s) => s.id !== staffId && s.email.toLowerCase() !== lowerEmail
+        );
+        await this._saveCloudDirectoryStaff(targetBranch, nextCloud);
+      }
+      return;
+    }
+
+    MockStorageService.deleteStaff(staffId);
+  },
+
   async transferClass(studentId: string, toClassId: string, reason: string): Promise<void> {
     if (realSupabase) {
       const cleanToClassId = sanitizeUUID(toClassId);
@@ -4824,6 +4971,7 @@ export const StudentService = {
           transferred_by_name: t.transferred_by_user?.full_name,
         }));
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getTransfers(studentId);
   },
@@ -4858,6 +5006,7 @@ export const StudentService = {
           };
         });
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getCareTasks(callerId, branchId, isSysAdmin, isCm);
   },
@@ -4987,21 +5136,26 @@ export const StudentService = {
       // Cross-page sync: keep renewal_tracking synchronized when tuition_expiry_date or assigned_hrt_id changes
       const effectiveExpiry =
         data.tuition_expiry_date && data.tuition_expiry_date !== '1970-01-01' ? data.tuition_expiry_date : null;
-      if (effectiveExpiry && ('tuition_expiry_date' in updates || 'assigned_hrt_id' in updates)) {
+      if ('tuition_expiry_date' in updates || 'assigned_hrt_id' in updates) {
         try {
-          const diffDays = Math.ceil((new Date(effectiveExpiry).getTime() - Date.now()) / 86400000);
-          const riskLevel = diffDays <= 14 ? 'high' : diffDays <= 30 ? 'medium' : 'low';
-          await realSupabase.from('renewal_tracking').upsert(
-            {
-              student_id: studentId,
-              branch_id: data.branch_id,
-              current_expiry_date: effectiveExpiry,
-              risk_level: riskLevel,
-              assigned_hrt_id: data.assigned_hrt_id || null,
-              updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'student_id' }
-          );
+          if (effectiveExpiry) {
+            const diffDays = Math.ceil((new Date(effectiveExpiry).getTime() - Date.now()) / 86400000);
+            const riskLevel = diffDays <= 14 ? 'high' : diffDays <= 30 ? 'medium' : 'low';
+            await realSupabase.from('renewal_tracking').upsert(
+              {
+                student_id: studentId,
+                branch_id: data.branch_id,
+                current_expiry_date: effectiveExpiry,
+                risk_level: riskLevel,
+                assigned_hrt_id: data.assigned_hrt_id || null,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'student_id' }
+            );
+          } else if ('tuition_expiry_date' in updates) {
+            // Tuition expiry was cleared back to pending -> remove stale renewal tracking row
+            await realSupabase.from('renewal_tracking').delete().eq('student_id', studentId);
+          }
         } catch {
           // non-blocking
         }
@@ -5010,6 +5164,55 @@ export const StudentService = {
       return normalizeSupabaseStudentRow(data, undefined, updates.nickname);
     }
     return MockStorageService.updateStudent(studentId, updates);
+  },
+
+  async bulkUpdateTuitionExpiry(params: {
+    studentIds: string[];
+    tuitionExpiryDate: string | null;
+  }): Promise<{ updatedCount: number }> {
+    const { studentIds, tuitionExpiryDate } = params;
+    if (!studentIds || studentIds.length === 0) return { updatedCount: 0 };
+
+    const cleanDate = tuitionExpiryDate?.trim() || '';
+    if (realSupabase) {
+      const nowIso = new Date().toISOString();
+      const dbExpiry = cleanDate || '1970-01-01';
+
+      const { data: updatedRows, error } = await realSupabase
+        .from('students')
+        .update({ tuition_expiry_date: dbExpiry, updated_at: nowIso })
+        .in('id', studentIds)
+        .select('id, branch_id, assigned_hrt_id');
+      if (error) throw error;
+
+      // Cross-page sync with renewal_tracking
+      try {
+        if (cleanDate && updatedRows && updatedRows.length > 0) {
+          const diffDays = Math.ceil((new Date(cleanDate).getTime() - Date.now()) / 86400000);
+          const riskLevel = diffDays <= 14 ? 'high' : diffDays <= 30 ? 'medium' : 'low';
+          const upserts = updatedRows.map((row: any) => ({
+            student_id: row.id,
+            branch_id: row.branch_id,
+            current_expiry_date: cleanDate,
+            risk_level: riskLevel,
+            assigned_hrt_id: row.assigned_hrt_id || null,
+            updated_at: nowIso,
+          }));
+          await realSupabase.from('renewal_tracking').upsert(upserts, { onConflict: 'student_id' });
+        } else if (!cleanDate) {
+          await realSupabase.from('renewal_tracking').delete().in('student_id', studentIds);
+        }
+      } catch {
+        // non-blocking
+      }
+
+      return { updatedCount: updatedRows?.length ?? studentIds.length };
+    }
+
+    studentIds.forEach((id) => {
+      MockStorageService.updateStudent(id, { tuition_expiry_date: cleanDate });
+    });
+    return { updatedCount: studentIds.length };
   },
 
   async deleteStudent(studentId: string): Promise<void> {
@@ -5156,6 +5359,7 @@ export const AssessmentService = {
           assessed_by_name: a.assessor?.full_name || 'Teacher',
         }));
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getAssessments(branchId, classId);
   },
@@ -5243,6 +5447,7 @@ export const InterventionService = {
           };
         });
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getInterventions(branchId, classId, status);
   },
@@ -5265,9 +5470,16 @@ export const InterventionService = {
         validProfileId = prof?.id || null;
       }
 
-      const persistedActionPlan = validProfileId
-        ? payload.action_plan
-        : applyAssignedStaffToText(payload.action_plan, payload.assigned_staff_name);
+      const hasExplicitStaff = Boolean(
+        payload.assigned_staff_id &&
+          payload.assigned_staff_name &&
+          payload.assigned_staff_name.trim() &&
+          payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
+      );
+      const persistedActionPlan =
+        validProfileId || !hasExplicitStaff
+          ? payload.action_plan
+          : applyAssignedStaffToText(payload.action_plan, payload.assigned_staff_name);
 
       const { data, error } = await realSupabase
         .from('interventions')
@@ -5368,6 +5580,7 @@ export const FeedbackService = {
           };
         });
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getFeedbacks(branchId, status);
   },
@@ -5385,9 +5598,16 @@ export const FeedbackService = {
         validProfileId = prof?.id || null;
       }
 
-      const persistedContent = validProfileId
-        ? payload.content
-        : applyAssignedStaffToText(payload.content, payload.assigned_staff_name);
+      const hasExplicitStaff = Boolean(
+        payload.assigned_staff_id &&
+          payload.assigned_staff_name &&
+          payload.assigned_staff_name.trim() &&
+          payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
+      );
+      const persistedContent =
+        validProfileId || !hasExplicitStaff
+          ? payload.content
+          : applyAssignedStaffToText(payload.content, payload.assigned_staff_name);
 
       const { data, error } = await realSupabase
         .from('parent_feedbacks')
@@ -5468,16 +5688,19 @@ export const SupplementaryService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((s: any) => {
-          const parsedStaff = extractAssignedStaffFromText(s.notes);
-          return {
-            ...s,
-            notes: parsedStaff.cleanText || s.notes,
-            teacher_name: s.teacher?.full_name || parsedStaff.staffName || 'Unassigned',
-            attendees_count: s.attendees?.length || 0,
-          };
-        });
+        return data
+          .filter((s: any) => !String(s.room || '').startsWith(CLOUD_META_ROOM_PREFIX))
+          .map((s: any) => {
+            const parsedStaff = extractAssignedStaffFromText(s.notes);
+            return {
+              ...s,
+              notes: parsedStaff.cleanText || s.notes,
+              teacher_name: s.teacher?.full_name || parsedStaff.staffName || 'Unassigned',
+              attendees_count: s.attendees?.length || 0,
+            };
+          });
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getSupplementarySessions(branchId, status);
   },
@@ -5495,9 +5718,16 @@ export const SupplementaryService = {
         validProfileId = prof?.id || null;
       }
 
-      const persistedNotes = validProfileId
-        ? payload.notes
-        : applyAssignedStaffToText(payload.notes || '', payload.teacher_name);
+      const hasExplicitTeacher = Boolean(
+        payload.teacher_id &&
+          payload.teacher_name &&
+          payload.teacher_name.trim() &&
+          payload.teacher_name.trim().toLowerCase() !== 'unassigned'
+      );
+      const persistedNotes =
+        validProfileId || !hasExplicitTeacher
+          ? payload.notes
+          : applyAssignedStaffToText(payload.notes || '', payload.teacher_name);
 
       const { data, error } = await realSupabase
         .from('supplementary_sessions')
@@ -5558,17 +5788,20 @@ export const RenewalService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data.map((r: any) => {
-          const daysRemaining = Math.ceil(
-            (new Date(r.current_expiry_date).getTime() - new Date().getTime()) / 86400000
-          );
-          return {
-            ...r,
-            days_remaining: daysRemaining,
-            assigned_hrt_name: r.assigned_hrt?.full_name || 'Unassigned',
-          };
-        });
+        return data
+          .filter((r: any) => r.current_expiry_date && !String(r.current_expiry_date).startsWith('1970-01-01'))
+          .map((r: any) => {
+            const daysRemaining = Math.ceil(
+              (new Date(r.current_expiry_date).getTime() - new Date().getTime()) / 86400000
+            );
+            return {
+              ...r,
+              days_remaining: daysRemaining,
+              assigned_hrt_name: r.assigned_hrt?.full_name || 'Unassigned',
+            };
+          });
       }
+      if (await hasActiveCloudSession()) return [];
     }
     return MockStorageService.getRenewalRecords(branchId, status);
   },
@@ -5630,6 +5863,14 @@ export const SystemConfigService = {
           academic_risk_threshold: 3.0,
         };
       }
+      if (await hasActiveCloudSession()) {
+        return {
+          tuition_warning_days_threshold: 14,
+          auto_email_alerts_enabled: true,
+          cambridge_scale_max: 5.0,
+          academic_risk_threshold: 3.0,
+        };
+      }
     }
     return MockStorageService.getSystemConfig();
   },
@@ -5659,7 +5900,12 @@ export const SystemConfigService = {
         p_days_threshold: daysThreshold || null,
         p_include_overdue: includeOverdue,
       });
-      if (!error && data) return data;
+      if (!error && data) {
+        return data.filter(
+          (item: any) => item.tuition_expiry_date && !String(item.tuition_expiry_date).startsWith('1970-01-01')
+        );
+      }
+      if (await hasActiveCloudSession()) return [];
     }
     // Fallback: calculate using local mock student data + effective HRT rule
     const students = MockStorageService.getStudents();
@@ -5668,7 +5914,7 @@ export const SystemConfigService = {
 
     return students
       .filter((s) => {
-        if (!s.tuition_expiry_date) return false;
+        if (!s.tuition_expiry_date || s.tuition_expiry_date.startsWith('1970-01-01')) return false;
         const diff = Math.ceil((new Date(s.tuition_expiry_date).getTime() - now.getTime()) / 86400000);
         return diff <= threshold;
       })
@@ -5685,8 +5931,105 @@ export const SystemConfigService = {
 };
 
 // ==============================================================================
+// Cloud Activity Log Annotation Service (Preserves Immutable audit_logs History)
+// ==============================================================================
+
+export const AuditNoteService = {
+  async getLogsWithCloudNotes(branchId?: string, isSystemAdmin = false): Promise<AuditLog[]> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      let query = realSupabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100);
+      if (!isSystemAdmin && branchId) {
+        query = query.eq('branch_id', branchId);
+      }
+      let noteQuery = realSupabase
+        .from('supplementary_sessions')
+        .select('id, topic, notes')
+        .eq('room', CLOUD_META_AUDIT_NOTE_ROOM);
+      if (branchId) noteQuery = noteQuery.eq('branch_id', branchId);
+
+      const [{ data: logRows }, { data: noteRows }] = await Promise.all([query, noteQuery]);
+      const noteByLogId = new Map<string, Record<string, any>>();
+      for (const nr of noteRows || []) {
+        if (!nr.topic || !nr.notes) continue;
+        try {
+          noteByLogId.set(String(nr.topic), JSON.parse(nr.notes));
+        } catch {
+          // ignore
+        }
+      }
+
+      return (logRows || []).map((l: any) => {
+        const cloudNote = noteByLogId.get(String(l.id));
+        if (!cloudNote) return l;
+        return {
+          ...l,
+          details: {
+            ...(l.details || {}),
+            ...cloudNote,
+          },
+        };
+      });
+    }
+
+    let allLogs = MockStorageService.getAuditLogs();
+    if (!isSystemAdmin && branchId) {
+      allLogs = allLogs.filter((l) => !l.branch_id || l.branch_id === branchId);
+    }
+    return allLogs;
+  },
+
+  async saveLogNote(
+    logId: string,
+    branchId: string | undefined,
+    notePayload: { notes: string; last_edited_by: string; last_edited_at: string }
+  ): Promise<void> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      const serialized = JSON.stringify(notePayload);
+      const { data: existing } = await realSupabase
+        .from('supplementary_sessions')
+        .select('id')
+        .eq('room', CLOUD_META_AUDIT_NOTE_ROOM)
+        .eq('topic', logId)
+        .maybeSingle();
+
+      if (existing?.id) {
+        const { error } = await realSupabase
+          .from('supplementary_sessions')
+          .update({ notes: serialized, updated_at: new Date().toISOString() })
+          .eq('id', existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await realSupabase.from('supplementary_sessions').insert({
+          branch_id: targetBranch,
+          title: `Audit Note ${logId.slice(0, 8)}`,
+          session_date: '2099-12-31',
+          start_time: '00:00',
+          end_time: '00:00',
+          room: CLOUD_META_AUDIT_NOTE_ROOM,
+          topic: logId,
+          target_objective: 'SYSTEM_AUDIT_NOTE',
+          status: 'cancelled',
+          notes: serialized,
+        });
+        if (error) throw error;
+      }
+      return;
+    }
+
+    const logs = MockStorageService.getAuditLogs();
+    const idx = logs.findIndex((l) => l.id === logId);
+    if (idx !== -1) {
+      logs[idx].details = { ...(logs[idx].details || {}), ...notePayload };
+    }
+  },
+};
+
+// ==============================================================================
 // Automated Email Dispatch Service (Sender: kapladashboard@gmail.com)
 // ==============================================================================
+
+let cachedCloudEmailConfig: Partial<SystemConfig> | null = null;
 
 export interface AutomatedEmailPayload {
   title: string;
@@ -5705,7 +6048,7 @@ export const EmailNotificationService = {
   SENDER_EMAIL: 'kapladashboard@gmail.com',
 
   getSenderEmail(): string {
-    const config = MockStorageService.getSystemConfig();
+    const config = cachedCloudEmailConfig || MockStorageService.getSystemConfig();
     if (config?.email_provider === 'resend' && config?.resend_api_key && config?.resend_sender) {
       return config.resend_sender;
     }
@@ -5713,7 +6056,7 @@ export const EmailNotificationService = {
   },
 
   getEmailProvider(): 'gmail_smtp' | 'resend' {
-    const config = MockStorageService.getSystemConfig();
+    const config = cachedCloudEmailConfig || MockStorageService.getSystemConfig();
     return config?.email_provider || 'gmail_smtp';
   },
 
@@ -5725,26 +6068,165 @@ export const EmailNotificationService = {
     MockStorageService.clearEmailLogs();
   },
 
-  saveSmtpConfig(senderEmail: string, gmailAppPassword?: string): void {
-    const config = MockStorageService.getSystemConfig();
-    MockStorageService.updateSystemConfig('system', {
-      ...config,
-      email_provider: 'gmail_smtp',
-      sender_email: senderEmail.trim(),
-      gmail_app_password: gmailAppPassword?.trim() || config.gmail_app_password,
-      smtp_status: gmailAppPassword ? 'connected' : 'ready',
-    });
+  async _persistEmailLogToCloud(entry: EmailDispatchLogEntry, branchId?: string): Promise<void> {
+    if (!realSupabase || !(await hasActiveCloudSession())) return;
+    try {
+      const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+      await realSupabase.from('supplementary_sessions').insert({
+        branch_id: targetBranch,
+        title: entry.title.slice(0, 120),
+        session_date: '2099-12-31',
+        start_time: '00:00',
+        end_time: '00:00',
+        room: CLOUD_META_EMAIL_LOG_ROOM,
+        topic: entry.id,
+        target_objective: entry.action_type || 'notification',
+        status: 'cancelled',
+        notes: JSON.stringify(entry),
+      });
+    } catch {
+      // non-blocking
+    }
   },
 
-  saveResendConfig(apiKey: string, resendSender?: string): void {
-    const config = MockStorageService.getSystemConfig();
-    MockStorageService.updateSystemConfig('system', {
-      ...config,
+  async fetchCloudEmailLogs(branchId?: string): Promise<EmailDispatchLogEntry[]> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      let q = realSupabase
+        .from('supplementary_sessions')
+        .select('id, notes, created_at')
+        .eq('room', CLOUD_META_EMAIL_LOG_ROOM)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (branchId) q = q.eq('branch_id', branchId);
+      const { data, error } = await q;
+      if (!error && data) {
+        const parsed: EmailDispatchLogEntry[] = [];
+        for (const row of data) {
+          if (!row.notes) continue;
+          try {
+            const e = JSON.parse(row.notes);
+            if (e && e.title) parsed.push(e);
+          } catch {
+            // ignore
+          }
+        }
+        return parsed;
+      }
+      return [];
+    }
+    return MockStorageService.getEmailLogs();
+  },
+
+  async clearCloudEmailLogs(branchId?: string): Promise<void> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      let q = realSupabase
+        .from('supplementary_sessions')
+        .delete()
+        .eq('room', CLOUD_META_EMAIL_LOG_ROOM);
+      if (branchId) q = q.eq('branch_id', branchId);
+      await q;
+      return;
+    }
+    MockStorageService.clearEmailLogs();
+  },
+
+  async fetchCloudEmailConfig(branchId?: string): Promise<Partial<SystemConfig>> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      let q = realSupabase
+        .from('supplementary_sessions')
+        .select('notes')
+        .eq('room', CLOUD_META_EMAIL_CFG_ROOM)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+      if (branchId) q = q.eq('branch_id', branchId);
+      const { data } = await q;
+      if (data && data[0]?.notes) {
+        try {
+          const cfg = JSON.parse(data[0].notes);
+          cachedCloudEmailConfig = cfg;
+          return cfg;
+        } catch {
+          // ignore
+        }
+      }
+      const fallbackCfg: Partial<SystemConfig> = {
+        email_provider: 'gmail_smtp',
+        sender_email: this.SENDER_EMAIL,
+        resend_sender: 'KAPLA Operations <no-reply@kapla.io.vn>',
+      };
+      cachedCloudEmailConfig = fallbackCfg;
+      return fallbackCfg;
+    }
+    return MockStorageService.getSystemConfig();
+  },
+
+  async _saveCloudEmailConfig(patch: Partial<SystemConfig>, branchId?: string): Promise<void> {
+    const merged = { ...(cachedCloudEmailConfig || {}), ...patch };
+    cachedCloudEmailConfig = merged;
+    if (!realSupabase || !(await hasActiveCloudSession())) return;
+    const targetBranch = branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
+    const serialized = JSON.stringify(merged);
+    const { data: existing } = await realSupabase
+      .from('supplementary_sessions')
+      .select('id')
+      .eq('branch_id', targetBranch)
+      .eq('room', CLOUD_META_EMAIL_CFG_ROOM)
+      .maybeSingle();
+
+    if (existing?.id) {
+      await realSupabase
+        .from('supplementary_sessions')
+        .update({ notes: serialized, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+    } else {
+      await realSupabase.from('supplementary_sessions').insert({
+        branch_id: targetBranch,
+        title: 'Email Engine Configuration',
+        session_date: '2099-12-31',
+        start_time: '00:00',
+        end_time: '00:00',
+        room: CLOUD_META_EMAIL_CFG_ROOM,
+        topic: 'email_config',
+        target_objective: 'SYSTEM_EMAIL_CONFIG',
+        status: 'cancelled',
+        notes: serialized,
+      });
+    }
+  },
+
+  saveSmtpConfig(senderEmail: string, gmailAppPassword?: string, branchId?: string): void {
+    const patch: Partial<SystemConfig> = {
+      email_provider: 'gmail_smtp',
+      sender_email: senderEmail.trim(),
+      gmail_app_password: gmailAppPassword?.trim() || cachedCloudEmailConfig?.gmail_app_password,
+      smtp_status: gmailAppPassword ? 'connected' : 'ready',
+    };
+    void this._saveCloudEmailConfig(patch, branchId);
+    if (!realSupabase || typeof window === 'undefined') {
+      const config = MockStorageService.getSystemConfig();
+      MockStorageService.updateSystemConfig('system', {
+        ...config,
+        ...patch,
+        gmail_app_password: gmailAppPassword?.trim() || config.gmail_app_password,
+      });
+    }
+  },
+
+  saveResendConfig(apiKey: string, resendSender?: string, branchId?: string): void {
+    const patch: Partial<SystemConfig> = {
       email_provider: 'resend',
       resend_api_key: apiKey.trim(),
       resend_sender: resendSender?.trim() || 'KAPLA Operations <no-reply@kapla.io.vn>',
       smtp_status: apiKey ? 'connected' : 'ready',
-    });
+    };
+    void this._saveCloudEmailConfig(patch, branchId);
+    if (!realSupabase || typeof window === 'undefined') {
+      const config = MockStorageService.getSystemConfig();
+      MockStorageService.updateSystemConfig('system', {
+        ...config,
+        ...patch,
+      });
+    }
   },
 
   dispatchAutomatedEmail(payload: AutomatedEmailPayload): EmailDispatchLogEntry {
@@ -5762,7 +6244,10 @@ export const EmailNotificationService = {
       dispatched_at: new Date().toISOString(),
     };
 
-    MockStorageService.appendEmailLog(entry);
+    if (!realSupabase || typeof window === 'undefined') {
+      MockStorageService.appendEmailLog(entry);
+    }
+    void this._persistEmailLogToCloud(entry);
     console.info(`[Automated Email Service] Dispatched from ${from} to ${payload.recipients.join(', ')} | ${payload.title}`);
 
     // Asynchronously transmit real email via Transactional Engine / Google SMTP (/api/send-email)
@@ -5885,7 +6370,10 @@ export const EmailNotificationService = {
       dispatched_at: new Date().toISOString(),
     };
 
-    MockStorageService.appendEmailLog(entry);
+    if (!realSupabase || typeof window === 'undefined') {
+      MockStorageService.appendEmailLog(entry);
+    }
+    void this._persistEmailLogToCloud(entry, applicant.preferredBranchId);
     console.info(`[Staff Onboarding Notification] Dispatched to CM & Admin: ${targetRecipients.join(', ')} for applicant ${applicant.fullName}`);
 
     // Asynchronously transmit real email via Transactional Engine / Google SMTP (/api/send-email)
@@ -5951,7 +6439,10 @@ export const EmailNotificationService = {
       dispatched_at: new Date().toISOString(),
     };
 
-    MockStorageService.appendEmailLog(entry);
+    if (!realSupabase || typeof window === 'undefined') {
+      MockStorageService.appendEmailLog(entry);
+    }
+    void this._persistEmailLogToCloud(entry);
     console.info(`[Automated Email Service] Test email sent from ${from} to ${recipient}`);
 
     // Asynchronously transmit real email via Transactional Engine / Google SMTP (/api/send-email)

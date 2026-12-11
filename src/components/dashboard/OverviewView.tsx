@@ -1,471 +1,585 @@
 // ==============================================================================
-// KAPLA Staff Portal — Academic Command & Operations Overview
-// High-fidelity Oxford Quality visual design with live operational feed
+// KAPLA Staff Portal — Clean Executive Academic & Operations Overview
+// Unified Oxford Navy (#043264) & Slate Neutral Design — Live Cloud DB Sync
 // ==============================================================================
 
-import React, { useState } from 'react';
-import {
-  Users,
-  AlertTriangle,
-  MessageSquareHeart,
-  CalendarClock,
-  ShieldCheck,
-  Building2,
-  TrendingUp,
-  AlertCircle,
-  FileQuestion,
-  CheckCircle2,
-  Clock,
-  GraduationCap,
-  Star,
-  ArrowUpRight,
-  ChevronRight,
-  BookOpen,
-  PhoneCall,
-  Award,
-} from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DashboardNavSection } from '../../types';
-import { RoleBadgeIcon, DuotoneContainer } from '../common/CustomIcons';
+import {
+  DashboardNavSection,
+  Student,
+  ClassRoom,
+  InterventionTicket,
+  ParentFeedback,
+  StudentAssessment,
+  StudentTask,
+  RenewalRecord,
+} from '../../types';
+import {
+  StudentService,
+  InterventionService,
+  FeedbackService,
+  AssessmentService,
+  RenewalService,
+  subscribeToTableChanges,
+} from '../../lib/supabase';
+import { BespokeArrowRight } from '../common/CustomIcons';
 
 interface OverviewViewProps {
   onNavigate: (section: DashboardNavSection) => void;
 }
 
+interface LiveFeedItem {
+  id: string;
+  timestamp: number;
+  timeLabel: string;
+  studentName: string;
+  classLabel: string;
+  summary: string;
+  badgeText: string;
+  badgeStyle: string;
+  dotStyle: string;
+  targetSection: DashboardNavSection;
+}
+
+function formatRelativeTime(isoDate?: string): { ts: number; label: string } {
+  if (!isoDate) return { ts: 0, label: 'Recent' };
+  const ts = new Date(isoDate).getTime();
+  if (Number.isNaN(ts)) return { ts: 0, label: isoDate };
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return { ts, label: 'Just now' };
+  if (diffMin < 60) return { ts, label: `${diffMin}m ago` };
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return { ts, label: `${diffHours}h ago` };
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays <= 7) return { ts, label: `${diffDays}d ago` };
+  return { ts, label: isoDate.slice(0, 10) };
+}
+
 export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
   const { currentBranch, profile, activeRole } = useAuth();
-  const { t, tDb, language } = useLanguage();
+  const { t, tDb } = useLanguage();
 
-  const [demoState, setDemoState] = useState<'normal' | 'loading' | 'error' | 'empty'>('normal');
+  const isSysAdmin = profile?.system_role === 'system_admin';
+  const isCM = activeRole === 'CM';
+  const isHT = activeRole === 'Head Teacher' || (activeRole as string) === 'HT';
+  const isSOO = (activeRole as string) === 'SOO';
+  const hasFullBranchScope = isSysAdmin || isCM || isHT || isSOO;
 
-  if (demoState === 'loading') {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-56 bg-slate-200 rounded-3xl" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-32 bg-slate-200 rounded-2xl" />
-          ))}
-        </div>
-        <div className="h-64 bg-slate-200 rounded-2xl" />
-        <div className="text-center pt-2">
-          <button
-            type="button"
-            onClick={() => setDemoState('normal')}
-            className="text-xs text-[#026fd7] underline font-medium"
-          >
-            {'Exit Skeleton Loading View'}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const [loading, setLoading] = useState(true);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [classes, setClasses] = useState<ClassRoom[]>([]);
+  const [interventions, setInterventions] = useState<InterventionTicket[]>([]);
+  const [feedbacks, setFeedbacks] = useState<ParentFeedback[]>([]);
+  const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
+  const [careTasks, setCareTasks] = useState<StudentTask[]>([]);
+  const [renewals, setRenewals] = useState<RenewalRecord[]>([]);
 
-  if (demoState === 'error') {
-    return (
-      <div className="bg-white rounded-3xl border border-red-200 p-8 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-        <div className="w-14 h-14 bg-red-100 text-red-600 rounded-2xl flex items-center justify-center mx-auto">
-          <AlertCircle className="w-7 h-7" />
-        </div>
-        <h3 className="font-display text-base font-bold text-slate-900">
-          {'Unable to load campus data'}
-        </h3>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          {'Network timeout or session expired. Please verify your connection.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => setDemoState('normal')}
-          className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-all"
-        >
-          {'Retry Connection'}
-        </button>
-      </div>
-    );
-  }
+  const currentMonthKey = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
 
-  if (demoState === 'empty') {
-    return (
-      <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-        <div className="w-14 h-14 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto">
-          <FileQuestion className="w-7 h-7" />
-        </div>
-        <h3 className="font-display text-base font-bold text-slate-900">
-          {'No students enrolled at this campus'}
-        </h3>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          {'This campus has been freshly registered. Please enroll students to activate real-time tracking.'}
-        </p>
-        <button
-          type="button"
-          onClick={() => setDemoState('normal')}
-          className="px-4 py-2 rounded-xl text-xs font-semibold text-[#026fd7] bg-blue-50 hover:bg-blue-100 transition-all"
-        >
-          {'Restore Campus View'}
-        </button>
-      </div>
-    );
-  }
+  const loadLiveOverview = useCallback(async () => {
+    try {
+      const branchId = currentBranch?.id;
+      const [stuData, clsData, intervData, fbData, assessData, taskData, renData] = await Promise.all([
+        StudentService.getStudents(branchId, profile?.id, isSysAdmin, hasFullBranchScope),
+        StudentService.getClasses(branchId),
+        InterventionService.getInterventions(branchId),
+        FeedbackService.getFeedbacks(branchId),
+        AssessmentService.getAssessments(branchId),
+        StudentService.getCareTasks(branchId, profile?.id, isSysAdmin, hasFullBranchScope),
+        RenewalService.getRecords(branchId),
+      ]);
+      setStudents(stuData);
+      setClasses(clsData);
+      setInterventions(intervData);
+      setFeedbacks(fbData);
+      setAssessments(assessData);
+      setCareTasks(taskData);
+      setRenewals(renData);
+    } catch (err) {
+      console.error('Error loading live overview:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentBranch?.id, profile?.id, isSysAdmin, hasFullBranchScope]);
 
-  // Live Academic Activity Stream items
-  const academicActivities = [
-    {
-      id: 1,
-      type: 'intervention',
-      student: 'Nguyen Minh Khang',
-      class: 'Oxford-Starters-01',
-      actionVi: 'Completed pronunciation intervention with Lead Teacher Sarah',
-      actionEn: 'Completed 1-on-1 phonics intervention session with Lead Teacher Sarah',
-      timeVi: '15m ago',
-      timeEn: '15 mins ago',
-      badgeVi: 'Academic Done',
-      badgeEn: 'Intervention Done',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      icon: BookOpen,
-      iconVariant: 'emerald' as const,
-    },
-    {
-      id: 2,
-      type: 'care',
-      student: 'Le Bao Nam',
-      class: 'Oxford-Starters-02',
-      actionVi: 'HRT Mai recorded parent call: Parent agreed on 1:1 intonation tutoring',
-      actionEn: 'HRT Mai completed parent call: Parent approved 1-on-1 intonation support plan',
-      timeVi: '42m ago',
-      timeEn: '42 mins ago',
-      badgeVi: 'Parent Care',
-      badgeEn: 'Parent Care',
-      badgeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-      icon: PhoneCall,
-      iconVariant: 'purple' as const,
-    },
-    {
-      id: 3,
-      type: 'approval',
-      student: 'Do Hai Dang',
-      class: 'Oxford-Movers-01',
-      actionVi: 'CM Tran Hoang signed off on intervention ticket HT-2026-004 (Reassessment Passed)',
-      actionEn: 'CM Tran Hoang signed & verified intervention HT-2026-004 (Re-assessment Passed)',
-      timeVi: '2h ago',
-      timeEn: '2 hours ago',
-      badgeVi: 'CM Approved',
-      badgeEn: 'CM Verified',
-      badgeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-      icon: ShieldCheck,
-      iconVariant: 'blue' as const,
-    },
-    {
-      id: 4,
-      type: 'renewal',
-      student: 'Hoang Anh Thu',
-      class: 'Oxford-Flyers-02',
-      actionVi: 'Successfully renewed 6-month tuition package — Status: Renewed for new term',
-      actionEn: 'Tuition renewal completed for 6-month term — Status: Re-enrolled',
-      timeVi: 'Today, 09:30',
-      timeEn: 'Today, 09:30 AM',
-      badgeVi: 'Renewal Success',
-      badgeEn: 'Renewed',
-      badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
-      icon: TrendingUp,
-      iconVariant: 'emerald' as const,
-    },
-  ];
+  useEffect(() => {
+    loadLiveOverview();
+    const unsubs = [
+      subscribeToTableChanges('students', loadLiveOverview),
+      subscribeToTableChanges('classes', loadLiveOverview),
+      subscribeToTableChanges('interventions', loadLiveOverview),
+      subscribeToTableChanges('parent_feedbacks', loadLiveOverview),
+      subscribeToTableChanges('student_assessments', loadLiveOverview),
+      subscribeToTableChanges('student_tasks', loadLiveOverview),
+      subscribeToTableChanges('renewal_tracking', loadLiveOverview),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, [loadLiveOverview]);
+
+  const metrics = useMemo(() => {
+    const openInterventions = interventions.filter((i) => i.status === 'open' || i.status === 'in_progress');
+    const awaitingVerifyInterventions = interventions.filter((i) => i.status === 'resolved');
+    const openFeedbacks = feedbacks.filter((f) => f.status === 'open' || f.status === 'in_progress');
+    const resolvedFeedbacks = feedbacks.filter((f) => f.status === 'resolved');
+    const pendingCareTasks = careTasks.filter((tk) => tk.status === 'pending' || tk.status === 'in_progress');
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const expiringStudentIds = new Set<string>();
+    let unsetTuitionCount = 0;
+
+    students.forEach((s) => {
+      if (!s.tuition_expiry_date || s.tuition_expiry_date.startsWith('1970-01-01')) {
+        unsetTuitionCount++;
+        return;
+      }
+      const exp = new Date(s.tuition_expiry_date);
+      exp.setHours(0, 0, 0, 0);
+      const diffDays = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
+      if (diffDays <= 30) {
+        expiringStudentIds.add(s.id);
+      }
+    });
+    renewals.forEach((r) => {
+      if (r.status !== 'renewed' && (r.risk_level === 'high' || r.days_remaining <= 30)) {
+        expiringStudentIds.add(r.student_id);
+      }
+    });
+
+    const evaluatedThisMonthIds = new Set<string>();
+    assessments.forEach((a) => {
+      if (a.assessment_date?.startsWith(currentMonthKey)) {
+        evaluatedThisMonthIds.add(a.student_id);
+      }
+    });
+
+    const evaluatedInScope = students.filter((s) => evaluatedThisMonthIds.has(s.id)).length;
+    const pendingEvalInScope = Math.max(0, students.length - evaluatedInScope);
+    const evalRate = students.length > 0 ? Math.round((evaluatedInScope / students.length) * 100) : 0;
+
+    return {
+      totalStudents: students.length,
+      activeCohorts: classes.length,
+      openInterventionsCount: openInterventions.length,
+      awaitingVerifyCount: awaitingVerifyInterventions.length,
+      openFeedbacksCount: openFeedbacks.length,
+      resolvedFeedbacksCount: resolvedFeedbacks.length,
+      pendingCareTasksCount: pendingCareTasks.length,
+      expiringTuitionCount: expiringStudentIds.size,
+      unsetTuitionCount,
+      evaluatedInScope,
+      pendingEvalInScope,
+      evalRate,
+    };
+  }, [students, classes, interventions, feedbacks, careTasks, renewals, assessments, currentMonthKey]);
+
+  const liveFeed = useMemo<LiveFeedItem[]>(() => {
+    const studentById = new Map<string, Student>();
+    students.forEach((s) => studentById.set(s.id, s));
+    const items: LiveFeedItem[] = [];
+
+    assessments.slice(0, 8).forEach((a) => {
+      const stu = a.student || studentById.get(a.student_id);
+      const rel = formatRelativeTime(a.created_at || a.assessment_date);
+      items.push({
+        id: `assess-${a.id}`,
+        timestamp: rel.ts,
+        timeLabel: rel.label,
+        studentName: stu?.full_name || 'Student',
+        classLabel: a.class?.name || stu?.current_class?.name || 'Cohort',
+        summary: `${a.period} recorded by ${a.assessed_by_name || 'Educator'} — L:${a.listening_score} S:${a.speaking_score} R:${a.reading_score} W:${a.writing_score}`,
+        badgeText: a.has_academic_risk ? 'Below Level' : 'Evaluated',
+        badgeStyle: a.has_academic_risk
+          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          : 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        dotStyle: a.has_academic_risk ? 'bg-rose-500' : 'bg-emerald-500',
+        targetSection: 'assessments',
+      });
+    });
+
+    interventions.slice(0, 8).forEach((i) => {
+      const stu = i.student || studentById.get(i.student_id);
+      const rel = formatRelativeTime(i.updated_at || i.created_at);
+      items.push({
+        id: `interv-${i.id}`,
+        timestamp: rel.ts,
+        timeLabel: rel.label,
+        studentName: stu?.full_name || 'Student',
+        classLabel: i.class?.name || stu?.current_class?.name || 'Cohort',
+        summary: `Intervention (${i.status.replace('_', ' ')}): ${i.issue_description} • Owner: ${i.assigned_staff_name || 'Unassigned'}`,
+        badgeText: i.status === 'verified' ? 'Verified' : 'Intervention',
+        badgeStyle:
+          i.status === 'verified'
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-amber-50 text-amber-800 border-amber-200',
+        dotStyle: i.status === 'verified' ? 'bg-emerald-500' : 'bg-amber-500',
+        targetSection: 'interventions',
+      });
+    });
+
+    feedbacks.slice(0, 8).forEach((f) => {
+      const stu = f.student || studentById.get(f.student_id);
+      const rel = formatRelativeTime(f.updated_at || f.created_at);
+      items.push({
+        id: `fb-${f.id}`,
+        timestamp: rel.ts,
+        timeLabel: rel.label,
+        studentName: stu?.full_name || 'Student',
+        classLabel: stu?.current_class?.name || 'Parent Care',
+        summary: `Parent ${f.feedback_type.replace('_', ' ')} (${f.channel}): ${f.content} • Owner: ${f.assigned_staff_name || 'Unassigned'}`,
+        badgeText: f.status === 'resolved' ? 'Resolved' : 'Open Feedback',
+        badgeStyle:
+          f.status === 'resolved'
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-slate-100 text-slate-700 border-slate-200',
+        dotStyle: f.status === 'resolved' ? 'bg-emerald-500' : 'bg-[#043264]',
+        targetSection: 'feedback',
+      });
+    });
+
+    careTasks.slice(0, 6).forEach((tk) => {
+      const stu = tk.student || studentById.get(tk.student_id);
+      const rel = formatRelativeTime(tk.updated_at || tk.created_at || tk.due_date);
+      items.push({
+        id: `task-${tk.id}`,
+        timestamp: rel.ts,
+        timeLabel: rel.label,
+        studentName: stu?.full_name || 'Student',
+        classLabel: stu?.current_class?.name || 'Worklist',
+        summary: `Care Task "${tk.title}" — Due ${tk.due_date} (${tk.status})`,
+        badgeText: tk.status === 'completed' ? 'Completed' : 'Care Task',
+        badgeStyle:
+          tk.status === 'completed'
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-slate-100 text-slate-700 border-slate-200',
+        dotStyle: tk.status === 'completed' ? 'bg-emerald-500' : 'bg-[#043264]',
+        targetSection: 'care_tasks',
+      });
+    });
+
+    renewals
+      .filter((r) => r.status === 'renewed' || r.contact_count > 0)
+      .slice(0, 5)
+      .forEach((r) => {
+        const stu = r.student || studentById.get(r.student_id);
+        const rel = formatRelativeTime(r.updated_at || r.last_contact_date);
+        items.push({
+          id: `ren-${r.id}`,
+          timestamp: rel.ts,
+          timeLabel: rel.label,
+          studentName: stu?.full_name || 'Student',
+          classLabel: stu?.current_class?.name || 'Tuition',
+          summary:
+            r.status === 'renewed'
+              ? `Tuition renewed${r.new_expiry_date ? ` through ${r.new_expiry_date}` : ''}`
+              : `Renewal outreach logged (${r.contact_count} contact${r.contact_count > 1 ? 's' : ''}) — Status: ${r.status}`,
+          badgeText: r.status === 'renewed' ? 'Renewed' : 'Outreach',
+          badgeStyle:
+            r.status === 'renewed'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200',
+          dotStyle: r.status === 'renewed' ? 'bg-emerald-500' : 'bg-amber-500',
+          targetSection: 'renewal',
+        });
+      });
+
+    if (items.length === 0 && students.length > 0) {
+      [...students]
+        .sort(
+          (a, b) =>
+            new Date(b.updated_at || b.created_at || 0).getTime() -
+            new Date(a.updated_at || a.created_at || 0).getTime()
+        )
+        .slice(0, 6)
+        .forEach((s) => {
+          const rel = formatRelativeTime(s.updated_at || s.created_at);
+          items.push({
+            id: `stu-${s.id}`,
+            timestamp: rel.ts,
+            timeLabel: rel.label,
+            studentName: s.full_name,
+            classLabel: s.current_class?.name || 'Unassigned',
+            summary: `Enrolled student (${s.student_code}) • HRT: ${s.assigned_hrt?.full_name || s.current_class?.default_hrt_name || 'Unassigned'} • Teacher: ${s.assigned_teacher_name || s.current_class?.main_teacher_name || 'Unassigned'}`,
+            badgeText: 'Active Roster',
+            badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200',
+            dotStyle: 'bg-[#043264]',
+            targetSection: 'students',
+          });
+        });
+    }
+
+    return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, 8);
+  }, [students, assessments, interventions, feedbacks, careTasks, renewals]);
 
   return (
     <div className="space-y-6">
-      {/* -------------------------------------------------------------------- */}
-      {/* Immersive Campus Command Hero Banner (With Real Campus Background) */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="relative rounded-3xl overflow-hidden text-white shadow-xl bg-[#012147]">
-        {/* Real Campus Background Image with Subtle Parallax/Zoom */}
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-35 scale-105 transition-transform duration-1000 ease-out"
-          style={{ backgroundImage: "url('/assets/kapla-pham-hung.png')" }}
-        />
-        {/* Layered Rich Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#012147]/95 via-[#012147]/85 to-[#043264]/90 backdrop-blur-[0.5px]" />
-
-        {/* Ambient Subtle Glow Orbs */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            {/* Campus Operational Status Badge */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                {t('overview.campusHeroStatus', 'Oxford Quality Campus • Operational')}
+      {/* Executive Campus Summary Banner */}
+      <div className="rounded-2xl bg-[#043264] text-white p-6 sm:p-7 shadow-sm border border-[#012147]">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/10 text-slate-100 font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                Live Cloud Sync
               </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-sky-200 text-xs font-medium border border-white/10">
-                <Building2 className="w-3.5 h-3.5" />
-                <span>{currentBranch?.name ? tDb(currentBranch.name) : ('All Campuses')}</span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-200 font-medium">
+                {currentBranch?.name ? tDb(currentBranch.name) : 'All Campuses'}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-sky-200 font-semibold">
+                {isSysAdmin ? 'System Admin' : activeRole || 'Staff'}
               </span>
             </div>
 
-            {/* Personalized Greeting */}
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                {`Welcome back, ${profile?.full_name || 'Educator'}!`}
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-200 mt-1.5 leading-relaxed font-light">
-                {`Center Operations Console running with role-based isolation (${activeRole || 'Staff'}). All student interventions and care logs synchronized in real time.`}
-              </p>
-            </div>
-
-            {/* Campus Highlights Pills */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 text-xs text-white">
-                <Award className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t('overview.campusHeroAttendance', 'Attendance: 96.8%')}</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 text-xs text-white">
-                <Star className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t('overview.campusHeroSatisfaction', 'Satisfaction: 4.9/5.0')}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick User Role Profile Summary Card */}
-          <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 self-start lg:self-auto min-w-[240px] shadow-lg">
-            <div className="flex items-center gap-3">
-              <RoleBadgeIcon role={profile?.system_role || 'customer_service'} size="md" />
-              <div>
-                <p className="text-xs font-bold text-white leading-tight">{profile?.full_name}</p>
-                <p className="text-[10px] text-sky-200 uppercase tracking-wider font-semibold mt-0.5">
-                  {profile?.system_role || 'Staff Member'}
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300">
-              <span>{'Active Assignment'}</span>
-              <span className="text-white font-medium">{currentBranch?.code || 'KAPLA-PH'}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* -------------------------------------------------------------------- */}
-      {/* KPI Highlight Metrics with Custom Duotone Badges & Smooth Lift */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Metric 1 */}
-        <div
-          onClick={() => onNavigate('students')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span className="font-semibold text-slate-700">{t('overview.kpiStudents', 'Total Tracked Students')}</span>
-            <DuotoneContainer icon={Users} variant="blue" size="sm" className="group-hover:scale-110" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-slate-900">48</span>
-            <span className="text-[11px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md">
-              {'+4 this month'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-            <span>{'Enrolled at campus'}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-500 group-hover:translate-x-1 transition-all" />
-          </p>
-        </div>
-
-        {/* Metric 2 */}
-        <div
-          onClick={() => onNavigate('interventions')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-amber-400 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span className="font-semibold text-slate-700">{t('overview.kpiInterventions', 'Academic Risk Requiring Intervention')}</span>
-            <DuotoneContainer icon={AlertTriangle} variant="amber" size="sm" className="group-hover:scale-110" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-amber-600">3</span>
-            <span className="text-[11px] text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md font-semibold">
-              {t('overview.kpiInterventionsBadge', 'Needs Verification')}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-            <span>{'2 In Progress, 1 Pending CM'}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-amber-500 group-hover:translate-x-1 transition-all" />
-          </p>
-        </div>
-
-        {/* Metric 3 */}
-        <div
-          onClick={() => onNavigate('feedback')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-purple-400 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span className="font-semibold text-slate-700">{t('overview.kpiFeedback', 'Open Parent Feedback')}</span>
-            <DuotoneContainer icon={MessageSquareHeart} variant="purple" size="sm" className="group-hover:scale-110" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-slate-900">2</span>
-            <span className="text-[11px] text-purple-800 bg-purple-100 px-2 py-0.5 rounded-md font-semibold">
-              {t('overview.kpiFeedbackBadge', 'Oxford Pronunciation')}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-            <span>{'1 Support Received, 1 HRT'}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-purple-500 group-hover:translate-x-1 transition-all" />
-          </p>
-        </div>
-
-        {/* Metric 4 */}
-        <div
-          onClick={() => onNavigate('renewal')}
-          className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-rose-400 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs">
-            <span className="font-semibold text-slate-700">{t('overview.kpiRenewal', 'Expiring Tuition')}</span>
-            <DuotoneContainer icon={CalendarClock} variant="rose" size="sm" className="group-hover:scale-110" />
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-rose-600">5</span>
-            <span className="text-[11px] text-rose-800 bg-rose-100 px-2 py-0.5 rounded-md font-semibold">
-              {t('overview.kpiRenewalBadge', 'Renewal Outreach')}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-2 flex items-center justify-between">
-            <span>{'HRT reminder email scheduled'}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-rose-500 group-hover:translate-x-1 transition-all" />
-          </p>
-        </div>
-      </div>
-
-      {/* -------------------------------------------------------------------- */}
-      {/* Quick Academic Actions & Workflows */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-display text-sm font-bold text-slate-900">
-              {t('overview.quickActionsTitle', 'Quick Academic Actions')}
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              {t('overview.quickActionsSub', 'Instant access to care workflows and specialized academic interventions')}
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+              {`Welcome back, ${profile?.full_name || 'Educator'}`}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed">
+              {`Managing ${metrics.totalStudents} active student(s) across ${metrics.activeCohorts} classroom cohort(s). Monthly evaluation completion for ${currentMonthKey} is at ${metrics.evalRate}%.`}
             </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Action 1 */}
-          <div
-            onClick={() => onNavigate('interventions')}
-            className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-amber-400 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5 cursor-pointer flex items-start gap-3.5 group"
-          >
-            <DuotoneContainer icon={AlertTriangle} variant="amber" size="md" className="group-hover:scale-105" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#026fd7] transition-colors truncate">
-                  {t('overview.quickActionIntervention', 'Plan Academic Intervention')}
-                </h4>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#026fd7] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                {t('overview.quickActionInterventionDesc', 'Open support tickets for academic risk students and assign tutoring teachers.')}
-              </p>
-            </div>
-          </div>
-
-          {/* Action 2 */}
-          <div
-            onClick={() => onNavigate('supplementary')}
-            className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5 cursor-pointer flex items-start gap-3.5 group"
-          >
-            <DuotoneContainer icon={GraduationCap} variant="blue" size="md" className="group-hover:scale-105" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#026fd7] transition-colors truncate">
-                  {t('overview.quickActionTutoring', 'Schedule 1-on-1 Tutoring')}
-                </h4>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#026fd7] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                {t('overview.quickActionTutoringDesc', 'Reinforce Oxford pronunciation, intonation, and conversational reflexes.')}
-              </p>
-            </div>
-          </div>
-
-          {/* Action 3 */}
-          <div
-            onClick={() => onNavigate('feedback')}
-            className="p-4 rounded-2xl bg-white border border-slate-200 hover:border-purple-400 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5 cursor-pointer flex items-start gap-3.5 group"
-          >
-            <DuotoneContainer icon={MessageSquareHeart} variant="purple" size="md" className="group-hover:scale-105" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-800 group-hover:text-[#026fd7] transition-colors truncate">
-                  {t('overview.quickActionFeedback', 'Record Parent Feedback')}
-                </h4>
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#026fd7] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-              </div>
-              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                {t('overview.quickActionFeedbackDesc', 'Receive parent aspirations, partner with families, and resolve issues promptly.')}
-              </p>
-            </div>
+          {/* Clean Actionable Progress Summary */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('assessments')}
+              className="px-4 py-2.5 rounded-xl bg-white text-[#043264] hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {`Evaluations (${metrics.evaluatedInScope}/${metrics.totalStudents})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('care_tasks')}
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {`Care Tasks (${metrics.pendingCareTasksCount})`}
+            </button>
           </div>
         </div>
       </div>
 
-      {/* -------------------------------------------------------------------- */}
-      {/* Real-Time Academic Operations & Care Stream */}
-      {/* -------------------------------------------------------------------- */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2.5">
-            <DuotoneContainer icon={Clock} variant="navy" size="sm" />
-            <div>
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                {t('overview.activityFeedTitle', 'Real-Time Academic Activity Feed')}
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                {t('overview.activityFeedSub', 'Live campus updates on interventions, supplementary tutoring, and parent care')}
-              </p>
-            </div>
+      {/* Unified Clean White KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div
+          onClick={() => onNavigate('students')}
+          className="bg-white p-5 rounded-xl border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            {t('overview.kpiStudents', 'Total Tracked Students')}
           </div>
-          <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            {t('overview.activityFeedBadge', 'Today')}
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="font-display text-2xl font-bold text-slate-900 tabular-nums">
+              {loading ? '—' : metrics.totalStudents}
+            </span>
+            <span className="text-xs font-medium text-slate-500">
+              {`${metrics.activeCohorts} cohorts`}
+            </span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>{`${metrics.pendingEvalInScope} pending ${currentMonthKey} eval`}</span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264] transition-colors" />
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigate('interventions')}
+          className="bg-white p-5 rounded-xl border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            {t('overview.kpiInterventions', 'Active Interventions')}
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="font-display text-2xl font-bold text-slate-900 tabular-nums">
+              {loading ? '—' : metrics.openInterventionsCount}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  metrics.openInterventionsCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}
+              />
+              {metrics.awaitingVerifyCount > 0
+                ? `${metrics.awaitingVerifyCount} awaiting sign-off`
+                : metrics.openInterventionsCount === 0
+                  ? 'All clear'
+                  : 'In progress'}
+            </span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>{`${interventions.length} total ticket(s)`}</span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264] transition-colors" />
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigate('feedback')}
+          className="bg-white p-5 rounded-xl border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            {t('overview.kpiFeedback', 'Open Parent Feedback')}
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="font-display text-2xl font-bold text-slate-900 tabular-nums">
+              {loading ? '—' : metrics.openFeedbacksCount}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  metrics.openFeedbacksCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}
+              />
+              {metrics.openFeedbacksCount === 0 ? 'No open cases' : '48h SLA active'}
+            </span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>{`${metrics.resolvedFeedbacksCount} resolved case(s)`}</span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264] transition-colors" />
+          </div>
+        </div>
+
+        <div
+          onClick={() => onNavigate('renewal')}
+          className="bg-white p-5 rounded-xl border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            {t('overview.kpiRenewal', 'Expiring Tuition (≤30d)')}
+          </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="font-display text-2xl font-bold text-slate-900 tabular-nums">
+              {loading ? '—' : metrics.expiringTuitionCount}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  metrics.expiringTuitionCount > 0 ? 'bg-rose-500' : 'bg-emerald-500'
+                }`}
+              />
+              {metrics.expiringTuitionCount === 0 ? 'No urgent due' : 'Outreach due'}
+            </span>
+          </div>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>
+              {metrics.unsetTuitionCount > 0
+                ? `${metrics.unsetTuitionCount} pending expiry setup`
+                : 'All tuition dates configured'}
+            </span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264] transition-colors" />
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Workflows — Structured & Calm */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('assessments')}
+          className="text-left p-4 rounded-xl bg-white border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 group-hover:text-[#043264]">
+              Record Monthly Evaluation
+            </span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264]" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            {`${metrics.pendingEvalInScope} student(s) awaiting ${currentMonthKey} 4-skill assessment.`}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('interventions')}
+          className="text-left p-4 rounded-xl bg-white border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 group-hover:text-[#043264]">
+              Open Academic Intervention
+            </span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264]" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            Create remediation plans for below-level students and assign educators.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('feedback')}
+          className="text-left p-4 rounded-xl bg-white border border-slate-200 hover:border-[#043264]/50 transition-colors cursor-pointer group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 group-hover:text-[#043264]">
+              Record Parent Feedback
+            </span>
+            <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264]" />
+          </div>
+          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            Filter by class or search student name to log parent calls and assign staff.
+          </p>
+        </button>
+      </div>
+
+      {/* Real-Time Campus Activity Stream */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 className="font-display text-sm font-bold text-slate-900">
+              Real-Time Campus Activity Stream
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Live updates across Assessments, Interventions, Parent Feedback, Care Tasks, and Student Roster
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            Real-time
           </span>
         </div>
 
-        {/* Timeline Events */}
-        <div className="divide-y divide-slate-100">
-          {academicActivities.map((act) => {
-            const Icon = act.icon;
-            return (
+        {loading ? (
+          <div className="py-10 text-center text-xs text-slate-400">Loading campus activity...</div>
+        ) : liveFeed.length === 0 ? (
+          <div className="py-10 text-center text-xs text-slate-500">
+            No campus records available yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {liveFeed.map((act) => (
               <div
                 key={act.id}
-                className="py-3.5 flex items-start gap-3.5 hover:bg-slate-50/80 -mx-3 px-3 rounded-xl transition-all duration-200"
+                onClick={() => onNavigate(act.targetSection)}
+                className="px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
               >
-                <DuotoneContainer icon={Icon} variant={act.iconVariant} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-900">{act.student}</span>
-                      <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-mono">
-                        {act.class}
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${act.dotStyle}`} />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-slate-900">{act.studentName}</span>
+                      <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {act.classLabel}
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">
-                      {language === 'en' ? act.timeEn : act.timeVi}
-                    </span>
+                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed line-clamp-2">{act.summary}</p>
                   </div>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    {language === 'en' ? act.actionEn : act.actionVi}
-                  </p>
                 </div>
-                <span
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 hidden sm:inline-block ${act.badgeColor}`}
-                >
-                  {language === 'en' ? act.badgeEn : act.badgeVi}
-                </span>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className={`text-[11px] font-medium px-2 py-0.5 rounded border hidden sm:inline-block ${act.badgeStyle}`}>
+                    {act.badgeText}
+                  </span>
+                  <span className="text-[11px] text-slate-400 w-16 text-right">{act.timeLabel}</span>
+                </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

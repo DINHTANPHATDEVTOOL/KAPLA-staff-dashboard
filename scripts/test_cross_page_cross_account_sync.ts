@@ -37,6 +37,10 @@ async function runCrossPageSyncTest() {
     FeedbackService,
     AssessmentService,
     InterventionService,
+    SystemConfigService,
+    SupplementaryService,
+    EmailNotificationService,
+    AuditNoteService,
   } = await import('../src/lib/supabase');
 
   if (!realSupabase) {
@@ -329,6 +333,143 @@ async function runCrossPageSyncTest() {
           intervReadBack.action_plan === '20-minute phonics drill every Tuesday'
       )
     );
+
+    // --------------------------------------------------------------------------
+    // TEST 6: Unset Tuition Sentinel Filtering, Bulk Tuition Expiry Sync & Staff Removal
+    // --------------------------------------------------------------------------
+    console.log('\n--- TEST 6: Unset Tuition Sentinel Filter, Bulk Tuition Expiry & Cloud Staff Removal ---');
+    const dueAlerts = await SystemConfigService.getStudentsDueForTuitionAlert(30, true);
+    const has1970FalseAlarm = dueAlerts.some((a: any) => String(a.tuition_expiry_date).startsWith('1970'));
+    assert(
+      'Tuition alert RPC filter excludes all unset (1970-01-01) pending tuition records',
+      !has1970FalseAlarm
+    );
+
+    // Bulk set tuition expiry as CM Nhi -> verify HRT Minh sees it in Renewals
+    await StudentService.bulkUpdateTuitionExpiry({
+      studentIds: [testStudentId],
+      tuitionExpiryDate: '2026-12-25',
+    });
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+    const renAfterBulkSet = (await RenewalService.getRecords(BRANCH_ID)).find((r) => r.student_id === testStudentId);
+    assert(
+      'Bulk Set Tuition Expiry syncs to Renewal & Retention across accounts',
+      Boolean(renAfterBulkSet && renAfterBulkSet.current_expiry_date === '2026-12-25')
+    );
+
+    // Bulk clear tuition expiry back to pending -> verify stale renewal_tracking row is removed
+    await realSupabase.auth.signInWithPassword({ email: 'cm.nhi@kapla.edu.vn', password: 'Kapla@2026' });
+    await StudentService.bulkUpdateTuitionExpiry({
+      studentIds: [testStudentId],
+      tuitionExpiryDate: null,
+    });
+    const renAfterBulkClear = (await RenewalService.getRecords(BRANCH_ID)).find((r) => r.student_id === testStudentId);
+    assert(
+      'Clearing Tuition Expiry removes stale row from Renewal & Retention cleanly',
+      !renAfterBulkClear
+    );
+
+    // Delete newly added Cloud Staff Directory member -> verify removed across accounts
+    await StudentService.deleteStaffDirectoryItem(newStaff.id, BRANCH_ID);
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+    const staffAfterDelete = await StudentService.getStaffList(BRANCH_ID);
+    assert(
+      'Removed Cloud Directory staff disappears across all accounts (zero localStorage residue)',
+      !staffAfterDelete.some((s) => s.email.toLowerCase() === createdCloudStaffEmail.toLowerCase())
+    );
+    createdCloudStaffEmail = '';
+
+    // --------------------------------------------------------------------------
+    // TEST 7: Head Teacher Cloud Staff Write + Cloud Email Logs & Cloud Audit Notes
+    // --------------------------------------------------------------------------
+    console.log('\n--- TEST 7: Head Teacher Staff Write, Cloud Email Logs & Cloud Audit Notes ---');
+    await realSupabase.auth.signInWithPassword({ email: 'ht.jamie@kapla.edu.vn', password: 'Kapla@2026' });
+    const htStaffEmail = `ht.added.${Date.now().toString().slice(-4)}@kapla.edu.vn`;
+    createdCloudStaffEmail = htStaffEmail;
+    const htStaff = await StudentService.createStaff({
+      full_name: 'David Miller (HT Added)',
+      email: htStaffEmail,
+      role: 'Supplementary Teacher',
+      branch_id: BRANCH_ID,
+      assigned_classes: [],
+    });
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+    const staffSeenByMinhFromHt = await StudentService.getStaffList(BRANCH_ID);
+    assert(
+      'Head Teacher can add Staff Directory entry in Cloud DB and HRT Minh reads it across devices',
+      staffSeenByMinhFromHt.some((s) => s.email.toLowerCase() === htStaffEmail.toLowerCase())
+    );
+
+    // Verify metadata rows never leak into Supplementary Sessions
+    const realSessions = await SupplementaryService.getSessions(BRANCH_ID);
+    assert(
+      'Cloud metadata rows never leak into Supplementary Tutoring Sessions list',
+      !realSessions.some((s) => String(s.room || '').startsWith('__KAPLA_META__:'))
+    );
+
+    // Clean up HT-added staff
+    await realSupabase.auth.signInWithPassword({ email: 'ht.jamie@kapla.edu.vn', password: 'Kapla@2026' });
+    await StudentService.deleteStaffDirectoryItem(htStaff.id, BRANCH_ID);
+    createdCloudStaffEmail = '';
+
+    // Cloud Email Outbox Log across CM Nhi -> HRT Minh
+    await realSupabase.auth.signInWithPassword({ email: 'cm.nhi@kapla.edu.vn', password: 'Kapla@2026' });
+    const testEmailId = `em-cloudtest-${Date.now()}`;
+    await EmailNotificationService._persistEmailLogToCloud(
+      {
+        id: testEmailId,
+        sender: 'kapladashboard@gmail.com',
+        recipients: ['hrt.minh@kapla.edu.vn'],
+        title: `Cloud Sync Email Test ${testEmailId}`,
+        action_type: 'reminder',
+        actionType: 'reminder',
+        content: 'Cross-machine cloud email outbox verification',
+        status: 'delivered',
+        dispatched_at: new Date().toISOString(),
+      },
+      BRANCH_ID
+    );
+    globalThis.localStorage.clear();
+    await realSupabase.auth.signInWithPassword({ email: 'hrt.minh@kapla.edu.vn', password: 'Kapla@2026' });
+    const cloudEmails = await EmailNotificationService.fetchCloudEmailLogs(BRANCH_ID);
+    assert(
+      'Automated Email Outbox log syncs via Cloud DB across accounts (zero localStorage)',
+      cloudEmails.some((e) => e.id === testEmailId)
+    );
+    await realSupabase
+      .from('supplementary_sessions')
+      .delete()
+      .eq('room', '__KAPLA_META__:EMAIL_LOG')
+      .eq('topic', testEmailId);
+
+    // Cloud Activity Log Annotation across CM Nhi -> Admin
+    await realSupabase.auth.signInWithPassword({ email: 'cm.nhi@kapla.edu.vn', password: 'Kapla@2026' });
+    const cmLogs = await AuditNoteService.getLogsWithCloudNotes(BRANCH_ID, false);
+    if (cmLogs.length > 0) {
+      const targetLogId = cmLogs[0].id;
+      const uniqueNote = `Verified cloud audit annotation ${Date.now()}`;
+      await AuditNoteService.saveLogNote(targetLogId, BRANCH_ID, {
+        notes: uniqueNote,
+        last_edited_by: 'cm.nhi@kapla.edu.vn',
+        last_edited_at: new Date().toISOString(),
+      });
+      globalThis.localStorage.clear();
+      await realSupabase.auth.signInWithPassword({ email: 'admin@kapla.edu.vn', password: 'Kapla@2026' });
+      const adminLogs = await AuditNoteService.getLogsWithCloudNotes(BRANCH_ID, true);
+      const syncedLog = adminLogs.find((l) => l.id === targetLogId);
+      assert(
+        'Activity Log note edit persists on Cloud DB across accounts without violating audit_logs immutability',
+        (syncedLog?.details as any)?.notes === uniqueNote
+      );
+      await realSupabase
+        .from('supplementary_sessions')
+        .delete()
+        .eq('room', '__KAPLA_META__:AUDIT_NOTE')
+        .eq('topic', targetLogId);
+    }
   } finally {
     await realSupabase.auth.signInWithPassword({ email: 'admin@kapla.edu.vn', password: 'Kapla@2026' });
     if (createdTaskIds.length > 0) await realSupabase.from('student_tasks').delete().in('id', createdTaskIds);

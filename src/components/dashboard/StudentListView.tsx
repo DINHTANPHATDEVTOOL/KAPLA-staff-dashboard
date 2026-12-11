@@ -44,6 +44,8 @@ import {
   Table,
   FileText,
   ChevronUp,
+  ChevronLeft,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -431,6 +433,13 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
   const [bulkTeacherName, setBulkTeacherName] = useState<string>('');
   const [bulkAssignReason, setBulkAssignReason] = useState<string>('');
   const [bulkAssignSubmitting, setBulkAssignSubmitting] = useState<boolean>(false);
+  const [showBulkTuitionModal, setShowBulkTuitionModal] = useState<boolean>(false);
+  const [bulkTuitionDate, setBulkTuitionDate] = useState<string>('');
+  const [bulkTuitionClear, setBulkTuitionClear] = useState<boolean>(false);
+  const [bulkTuitionSubmitting, setBulkTuitionSubmitting] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(50);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -516,6 +525,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     const unsubInterventions = subscribeToTableChanges('interventions', loadData);
     const unsubFeedbacks = subscribeToTableChanges('parent_feedbacks', loadData);
     const unsubRenewals = subscribeToTableChanges('renewal_tracking', loadData);
+    const unsubSuppMeta = subscribeToTableChanges('supplementary_sessions', loadData);
     return () => {
       unsubStudents();
       unsubClasses();
@@ -525,14 +535,16 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       unsubInterventions();
       unsubFeedbacks();
       unsubRenewals();
+      unsubSuppMeta();
     };
   }, [currentBranch?.id, profile?.id, isSysAdmin, isCM]);
 
-  // Calculate tuition days remaining and badge
+  // Calculate tuition days remaining and badge (strictly distinguish unset/1970-01-01 from expired!)
   const getTuitionStatus = (expiryDateStr?: string) => {
-    if (!expiryDateStr || expiryDateStr.trim() === '') {
+    if (!expiryDateStr || expiryDateStr.trim() === '' || expiryDateStr.startsWith('1970-01-01')) {
       return {
-        days: 0,
+        isUnset: true,
+        days: Number.POSITIVE_INFINITY,
         label: 'Not set (Pending)',
         status: 'active' as const,
         color: 'bg-slate-50 text-slate-500 border-slate-200',
@@ -548,6 +560,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
     if (diffDays < 0) {
       return {
+        isUnset: false,
         days: diffDays,
         label: `Expired ${Math.abs(diffDays)}d ago`,
         status: 'expired' as const,
@@ -557,6 +570,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     }
     if (diffDays <= 14) {
       return {
+        isUnset: false,
         days: diffDays,
         label: `Due in ${diffDays}d`,
         status: 'warning' as const,
@@ -565,6 +579,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       };
     }
     return {
+      isUnset: false,
       days: diffDays,
       label: `${diffDays}d remaining`,
       status: 'active' as const,
@@ -643,12 +658,12 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     const ids = new Set<string>();
     students.forEach((s) => {
       const tuition = getTuitionStatus(s.tuition_expiry_date);
-      if (tuition.days <= 30) {
+      if (!tuition.isUnset && tuition.days <= 30) {
         ids.add(s.id);
       }
     });
     renewals.forEach((r) => {
-      if (r.risk_level === 'high' || r.days_remaining <= 30) {
+      if (r.status !== 'renewed' && (r.risk_level === 'high' || r.days_remaining <= 30)) {
         ids.add(r.student_id);
       }
     });
@@ -766,14 +781,16 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       // 6. Renewal risk filter
       const tuition = getTuitionStatus(s.tuition_expiry_date);
       let matchRenewal = true;
-      if (renewalRiskFilter === 'safe') {
-        matchRenewal = tuition.days > 30;
+      if (renewalRiskFilter === 'unset') {
+        matchRenewal = tuition.isUnset;
+      } else if (renewalRiskFilter === 'safe') {
+        matchRenewal = !tuition.isUnset && tuition.days > 30;
       } else if (renewalRiskFilter === 'expiring') {
-        matchRenewal = tuition.days <= 30 && tuition.days > 0;
+        matchRenewal = !tuition.isUnset && tuition.days <= 30 && tuition.days > 0;
       } else if (renewalRiskFilter === 'due_soon') {
-        matchRenewal = tuition.days <= 14 && tuition.days >= 0;
+        matchRenewal = !tuition.isUnset && tuition.days <= 14 && tuition.days >= 0;
       } else if (renewalRiskFilter === 'overdue') {
-        matchRenewal = tuition.days < 0;
+        matchRenewal = !tuition.isUnset && tuition.days < 0;
       }
 
       // 7. Monthly Assessment Status Filter (View students not assessed yet)
@@ -851,6 +868,9 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     const pendingFeedbackCount = feedbacks.filter((f) => f.status === 'open').length;
 
     const expiringFeesCount = renewalRiskStudentIds.size;
+    const unsetTuitionCount = students.filter(
+      (s) => !s.tuition_expiry_date || s.tuition_expiry_date.startsWith('1970-01-01')
+    ).length;
     const onTrackCount = Math.max(0, totalTracked - highAcademicRiskCount);
 
     return {
@@ -861,8 +881,124 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       highParentPerceptionRiskCount,
       pendingFeedbackCount,
       expiringFeesCount,
+      unsetTuitionCount,
     };
   }, [students, academicRiskStudentIds, interventions, parentPerceptionRiskStudentIds, feedbacks, renewalRiskStudentIds]);
+
+  // Dynamic past 6 months options for Monthly Filter
+  const recentMonthOptions = useMemo(() => {
+    const opts: { key: string; label: string }[] = [];
+    const base = new Date();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const monthName = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      opts.push({
+        key,
+        label: i === 0 ? `This Month (${key})` : `${monthName} (${key})`,
+      });
+    }
+    return opts;
+  }, []);
+
+  // Reset pagination to page 1 whenever filters or page size change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    searchTerm,
+    classFilter,
+    levelFilter,
+    teacherFilter,
+    academicStatusFilter,
+    renewalRiskFilter,
+    assessmentStatusFilter,
+    selectedMonth,
+    dateRangeFrom,
+    dateRangeTo,
+    dateFieldType,
+    pageSize,
+  ]);
+
+  const totalPages = useMemo(() => {
+    if (pageSize <= 0) return 1;
+    return Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+  }, [filteredStudents.length, pageSize]);
+
+  const paginatedStudents = useMemo(() => {
+    if (pageSize <= 0) return filteredStudents;
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * pageSize;
+    return filteredStudents.slice(start, start + pageSize);
+  }, [filteredStudents, currentPage, pageSize, totalPages]);
+
+  const handleExportCsv = () => {
+    if (filteredStudents.length === 0) return;
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? '').replace(/\r?\n/g, ' ').trim();
+      if (str.includes(',') || str.includes('"')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      'Student Code',
+      'Full Name',
+      'Nickname',
+      'Birthdate',
+      'Class Cohort',
+      'Level',
+      `Eval (${selectedMonth})`,
+      'Skill Scores (L/S/R/W)',
+      'Tuition Expiry',
+      'Assigned HRT',
+      'Assigned Teacher',
+      'Parent Name',
+      'Parent Phone',
+    ];
+
+    const rows = filteredStudents.map((s) => {
+      const assess = monthlyAssessmentsMap.get(s.id);
+      const hrt = s.assigned_hrt?.full_name || s.current_class?.default_hrt_name || 'Unassigned';
+      const teacher = s.assigned_teacher_name || s.current_class?.main_teacher_name || 'Unassigned';
+      const expiry =
+        s.tuition_expiry_date && !s.tuition_expiry_date.startsWith('1970-01-01')
+          ? s.tuition_expiry_date
+          : 'Not set';
+      const evalStatus = assess ? `Evaluated (${assess.assessment_date})` : 'Pending Eval';
+      const scores = assess
+        ? `L:${assess.listening_score} S:${assess.speaking_score} R:${assess.reading_score} W:${assess.writing_score}`
+        : '';
+      return [
+        s.student_code,
+        s.full_name,
+        s.nickname || '',
+        s.date_of_birth || '',
+        s.current_class?.name || 'Unassigned',
+        s.current_class?.level || '',
+        evalStatus,
+        scores,
+        expiry,
+        hrt,
+        teacher,
+        s.parent_name || '',
+        s.parent_phone || '',
+      ]
+        .map(escapeCsv)
+        .join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `KAPLA_Student_Records_${selectedMonth}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   // Handlers
   const handleOpenAddModal = (initialTab: 'single' | 'bulk' = 'single') => {
@@ -1203,6 +1339,13 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     }
   };
 
+  const pageSelectedCount = useMemo(
+    () => paginatedStudents.filter((s) => selectedStudentIds.has(s.id)).length,
+    [paginatedStudents, selectedStudentIds]
+  );
+
+  const allPageSelected = paginatedStudents.length > 0 && pageSelectedCount === paginatedStudents.length;
+
   const visibleSelectedCount = useMemo(
     () => filteredStudents.filter((s) => selectedStudentIds.has(s.id)).length,
     [filteredStudents, selectedStudentIds]
@@ -1222,14 +1365,22 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
     });
   };
 
-  const toggleSelectAllVisible = () => {
+  const toggleSelectAllPage = () => {
     setSelectedStudentIds((prev) => {
       const next = new Set(prev);
-      if (allVisibleSelected) {
-        filteredStudents.forEach((s) => next.delete(s.id));
+      if (allPageSelected) {
+        paginatedStudents.forEach((s) => next.delete(s.id));
       } else {
-        filteredStudents.forEach((s) => next.add(s.id));
+        paginatedStudents.forEach((s) => next.add(s.id));
       }
+      return next;
+    });
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedStudentIds((prev) => {
+      const next = new Set(prev);
+      filteredStudents.forEach((s) => next.add(s.id));
       return next;
     });
   };
@@ -1317,6 +1468,67 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
       });
     } finally {
       setBulkAssignSubmitting(false);
+    }
+  };
+
+  const handleOpenBulkTuition = (singleStudent?: Student) => {
+    if (singleStudent) {
+      setSelectedStudentIds(new Set([singleStudent.id]));
+      const existing =
+        singleStudent.tuition_expiry_date && !singleStudent.tuition_expiry_date.startsWith('1970-01-01')
+          ? singleStudent.tuition_expiry_date
+          : '';
+      const fallback = new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0];
+      setBulkTuitionDate(existing || fallback);
+    } else {
+      if (selectedStudentIds.size === 0 && filteredStudents.length > 0) {
+        setSelectedStudentIds(new Set(filteredStudents.map((s) => s.id)));
+      }
+      setBulkTuitionDate(new Date(Date.now() + 90 * 86400000).toISOString().split('T')[0]);
+    }
+    setBulkTuitionClear(false);
+    setShowBulkTuitionModal(true);
+  };
+
+  const applyQuickTuitionPresetMonths = (months: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + months);
+    setBulkTuitionDate(d.toISOString().split('T')[0]);
+    setBulkTuitionClear(false);
+  };
+
+  const handleBulkTuitionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetIds = Array.from(selectedStudentIds);
+    if (targetIds.length === 0) return;
+    if (!bulkTuitionClear && !bulkTuitionDate.trim()) {
+      setActionMessage({ type: 'error', text: 'Please choose a tuition expiry date or select Clear to Pending.' });
+      return;
+    }
+
+    setBulkTuitionSubmitting(true);
+    setActionMessage(null);
+    try {
+      const { updatedCount } = await StudentService.bulkUpdateTuitionExpiry({
+        studentIds: targetIds,
+        tuitionExpiryDate: bulkTuitionClear ? null : bulkTuitionDate.trim(),
+      });
+      setActionMessage({
+        type: 'success',
+        text: bulkTuitionClear
+          ? `Reset tuition expiry to Not Set (Pending) for ${updatedCount} student(s).`
+          : `Updated tuition expiry to ${bulkTuitionDate.trim()} for ${updatedCount} student(s) and synchronized with Renewals & Tuition.`,
+      });
+      setShowBulkTuitionModal(false);
+      setSelectedStudentIds(new Set());
+      await loadData();
+    } catch (err: any) {
+      setActionMessage({
+        type: 'error',
+        text: err?.message || 'Failed to update tuition expiry dates.',
+      });
+    } finally {
+      setBulkTuitionSubmitting(false);
     }
   };
 
@@ -1546,61 +1758,59 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
   return (
     <div className="space-y-6">
-      {/* Top Banner & Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-blue-50 text-[#043264]">
-              <GraduationCap className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {'Student Records'}
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {`Manage student records, tuition expiry, class enrollment, HRT, and Teacher assignments at ${currentBranch?.name || 'KAPLA'}`}
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            {'Student Records'}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {`Manage student rosters, monthly evaluations, teacher & HRT assignments, and tuition dates at ${currentBranch?.name || 'KAPLA'}`}
           </p>
         </div>
 
-        {(canCreateStudent || canEditStudent) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {canEditStudent && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredStudents.length === 0}
+            title="Export currently filtered student records to Excel-compatible CSV"
+            className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            Export CSV ({filteredStudents.length})
+          </button>
+
+          {canEditStudent && (
+            <button
+              type="button"
+              onClick={handleOpenBulkAssign}
+              disabled={filteredStudents.length === 0 && selectedStudentIds.size === 0}
+              className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {selectedStudentIds.size > 0
+                ? `Bulk Assign (${selectedStudentIds.size})`
+                : 'Bulk Assign HRT & Teacher'}
+            </button>
+          )}
+          {canCreateStudent && (
+            <>
               <button
                 type="button"
-                onClick={handleOpenBulkAssign}
-                disabled={filteredStudents.length === 0 && selectedStudentIds.size === 0}
-                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+                onClick={() => handleOpenAddModal('bulk')}
+                className="px-3 py-2 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
               >
-                <Users className="w-4 h-4 text-indigo-700" />
-                <span>
-                  {selectedStudentIds.size > 0
-                    ? `Bulk Assign (${selectedStudentIds.size})`
-                    : 'Bulk Assign HRT & Teacher'}
-                </span>
+                Import DotB Sheet
               </button>
-            )}
-            {canCreateStudent && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleOpenAddModal('bulk')}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#043264] bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors shadow-2xs cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-[#043264]" />
-                  <span>{'Import from DotB Sheet'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenAddModal('single')}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{'Add New Student'}</span>
-                </button>
-              </>
-            )}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal('single')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors cursor-pointer"
+              >
+                + Add Student
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {actionMessage && (
@@ -1636,49 +1846,56 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         </div>
       )}
 
-      {/* Stats Cards — Exactly matching Customer Specification (Image 3 & 4) */}
+      {/* Unified Clean White KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Card 1: Total Tracked Students */}
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {t('students.kpiTotalTracked', 'Total Tracked Students')}
           </span>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.totalTracked}</div>
-          <span className="text-[10px] text-slate-500 font-medium">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.totalTracked}</div>
+          <span className="text-[11px] text-slate-500">
             {t('students.kpiTotalTrackedSub', 'On Track')}: {stats.onTrackCount}
           </span>
         </div>
 
-        {/* Card 2: High Academic Risk */}
-        <div className="bg-white p-4 rounded-xl border border-rose-200 bg-rose-50/40">
-          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">
-            {t('students.kpiAcademicRisk', 'High Academic Risk')}
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {t('students.kpiAcademicRisk', 'Academic Risk')}
           </span>
-          <div className="text-2xl font-bold text-rose-800 mt-1">{stats.highAcademicRiskCount}</div>
-          <span className="text-[10px] text-rose-600 font-medium">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.highAcademicRiskCount}</span>
+            {stats.highAcademicRiskCount > 0 && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
             {t('students.kpiAcademicRiskSub', 'Open Interventions')}: {stats.openInterventionsCount}
           </span>
         </div>
 
-        {/* Card 3: High Parent Perception Risk */}
-        <div className="bg-white p-4 rounded-xl border border-amber-200 bg-amber-50/40">
-          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">
-            {t('students.kpiParentPerception', 'High Parent Perception Risk')}
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {t('students.kpiParentPerception', 'Parent Feedback Open')}
           </span>
-          <div className="text-2xl font-bold text-amber-800 mt-1">{stats.highParentPerceptionRiskCount}</div>
-          <span className="text-[10px] text-amber-700 font-medium">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.highParentPerceptionRiskCount}</span>
+            {stats.highParentPerceptionRiskCount > 0 && <span className="w-2 h-2 rounded-full bg-amber-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
             {t('students.kpiParentPerceptionSub', 'Pending Feedback')}: {stats.pendingFeedbackCount}
           </span>
         </div>
 
-        {/* Card 4: Expiring Fees / Renewal Risk */}
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-            {t('students.kpiRenewalRisk', 'Expiring Fees / Renewal Risk')}
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {t('students.kpiRenewalRisk', 'Expiring Fees (≤30d)')}
           </span>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.expiringFeesCount}</div>
-          <span className="text-[10px] text-slate-500 font-medium">
-            {t('students.kpiRenewalRiskSub', 'Fee expiry ≤ 30 days or High/Critical risk')}
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.expiringFeesCount}</span>
+            {stats.expiringFeesCount > 0 && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {stats.unsetTuitionCount > 0
+              ? `${stats.unsetTuitionCount} pending expiry setup`
+              : t('students.kpiRenewalRiskSub', 'All tuition dates configured')}
           </span>
         </div>
       </div>
@@ -1768,11 +1985,11 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="bg-transparent text-xs font-semibold text-[#043264] focus:outline-none pr-2 py-1 cursor-pointer"
             >
-              <option value={currentMonthKey}>This Month ({currentMonthKey})</option>
-              <option value="2026-10">October 2026 (2026-10)</option>
-              <option value="2026-09">September 2026 (2026-09)</option>
-              <option value="2026-08">August 2026 (2026-08)</option>
-              <option value="2026-07">July 2026 (2026-07)</option>
+              {recentMonthOptions.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
               <option value="all">All Months (Entire History)</option>
             </select>
           </div>
@@ -1853,6 +2070,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
             className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none"
           >
             <option value="all">Tuition Status: All</option>
+            <option value="unset">Not Set (Pending)</option>
             <option value="safe">Safe (&gt; 30d)</option>
             <option value="expiring">Expiring (≤ 30d)</option>
             <option value="due_soon">Due Soon (≤ 14d)</option>
@@ -1860,56 +2078,60 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
           </select>
         </div>
 
-        {/* Row 3: Assessment Status Quick Filter Chips */}
+        {/* Row 3: Assessment Status Quick Filter Chips (Unified Palette, Zero Emojis) */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">
-            Evaluation Status ({selectedMonth}):
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
+            Evaluation ({selectedMonth}):
           </span>
 
           <button
             type="button"
             onClick={() => setAssessmentStatusFilter('all')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${assessmentStatusFilter === 'all'
-              ? 'bg-[#043264] text-white shadow-2xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              assessmentStatusFilter === 'all'
+                ? 'bg-[#043264] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
           >
-            All Students ({students.length})
+            All ({students.length})
           </button>
 
           <button
             type="button"
             onClick={() => setAssessmentStatusFilter('pending')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${assessmentStatusFilter === 'pending'
-              ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-300'
-              : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-              }`}
+            className={`px-3 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+              assessmentStatusFilter === 'pending'
+                ? 'bg-[#043264] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
           >
-            <AlertCircle className="w-3.5 h-3.5" />
-            <span>⚠️ Not Evaluated Yet ({monthlyStats.pendingCount})</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+            <span>Not Evaluated ({monthlyStats.pendingCount})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAssessmentStatusFilter('evaluated')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${assessmentStatusFilter === 'evaluated'
-              ? 'bg-emerald-600 text-white shadow-2xs'
-              : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-              }`}
+            className={`px-3 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+              assessmentStatusFilter === 'evaluated'
+                ? 'bg-[#043264] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>✅ Evaluated ({monthlyStats.evaluatedCount})</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Evaluated ({monthlyStats.evaluatedCount})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAssessmentStatusFilter('risk')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${assessmentStatusFilter === 'risk'
-              ? 'bg-rose-600 text-white shadow-2xs'
-              : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-              }`}
+            className={`px-3 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+              assessmentStatusFilter === 'risk'
+                ? 'bg-[#043264] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
           >
-            <AlertTriangle className="w-3.5 h-3.5" />
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
             <span>Academic Risk ({stats.highAcademicRiskCount})</span>
           </button>
 
@@ -1925,7 +2147,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                 setDateRangeFrom('');
                 setDateRangeTo('');
               }}
-              className="text-xs text-slate-500 hover:text-slate-800 underline ml-auto font-medium"
+              className="text-xs text-slate-500 hover:text-slate-900 underline ml-auto font-medium cursor-pointer"
             >
               Reset Filters
             </button>
@@ -1933,39 +2155,32 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
         </div>
       </div>
 
-      {/* Progress Callout Banner for Target Month */}
-      <div className="bg-gradient-to-r from-[#012147] to-[#043264] rounded-2xl p-4 text-white shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-amber-300 shrink-0">
-            <ClipboardCheck className="w-5 h-5" />
+      {/* Calm Evaluation Coverage Bar */}
+      <div className="bg-[#043264] rounded-xl px-5 py-3.5 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <div className="text-[11px] text-slate-300 font-medium">
+            Monthly Evaluation Progress • {selectedMonth === 'all' ? 'All Records' : selectedMonth}
           </div>
-          <div>
-            <div className="text-xs text-sky-200 font-medium">
-              Academic Evaluation Status • {selectedMonth === 'all' ? 'All Records' : `Month ${selectedMonth}`}
-            </div>
-            <div className="text-base font-bold text-white flex items-center gap-2 mt-0.5">
-              <span>{monthlyStats.evaluatedCount} of {monthlyStats.total} Students Evaluated</span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {monthlyStats.rate}% Completed
-              </span>
-            </div>
+          <div className="text-sm font-bold text-white flex items-center gap-2.5 mt-0.5">
+            <span>{monthlyStats.evaluatedCount} of {monthlyStats.total} Students Evaluated</span>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/12 text-slate-100">
+              {monthlyStats.rate}%
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+        <div>
           {monthlyStats.pendingCount > 0 ? (
             <button
               type="button"
               onClick={() => setAssessmentStatusFilter('pending')}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+              className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-[#043264] font-semibold text-xs transition-colors cursor-pointer"
             >
-              <AlertCircle className="w-3.5 h-3.5" />
-              <span>Show {monthlyStats.pendingCount} Pending Students</span>
+              Filter {monthlyStats.pendingCount} Pending
             </button>
           ) : (
-            <span className="text-xs text-emerald-300 font-semibold flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>All students evaluated for {selectedMonth}!</span>
+            <span className="text-xs text-emerald-300 font-semibold">
+              All students evaluated for {selectedMonth}
             </span>
           )}
         </div>
@@ -1973,34 +2188,41 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
 
       {/* Bulk Selection Action Bar */}
       {canEditStudent && selectedStudentIds.size > 0 && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-          <div className="flex items-center gap-2.5 text-xs">
-            <span className="p-1.5 rounded-lg bg-[#043264] text-white">
-              <CheckSquare className="w-4 h-4" />
+        <div className="bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-bold text-slate-900">
+              {selectedStudentIds.size} student{selectedStudentIds.size > 1 ? 's' : ''} selected
             </span>
-            <div>
-              <span className="font-bold text-slate-900">
-                {selectedStudentIds.size} student{selectedStudentIds.size > 1 ? 's' : ''} selected
-              </span>
-              <span className="text-slate-600 ml-2 hidden sm:inline">
-                Ready for bulk HRT &amp; Teacher assignment
-              </span>
-            </div>
+            {!allVisibleSelected && filteredStudents.length > paginatedStudents.length && (
+              <button
+                type="button"
+                onClick={selectAllFiltered}
+                className="text-[#043264] hover:underline font-semibold cursor-pointer"
+              >
+                Select all {filteredStudents.length} matching
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOpenBulkTuition()}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 transition-colors cursor-pointer"
+            >
+              Set Tuition Expiry
+            </button>
             <button
               type="button"
               onClick={handleOpenBulkAssign}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-2xs cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors cursor-pointer"
             >
-              <Users className="w-3.5 h-3.5" />
-              <span>Assign HRT &amp; Teacher</span>
+              Assign HRT &amp; Teacher
             </button>
             <button
               type="button"
               onClick={() => setSelectedStudentIds(new Set())}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
             >
               Clear
             </button>
@@ -2031,35 +2253,30 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                     <th className="py-3 px-2 text-center w-8">
                       <input
                         type="checkbox"
-                        checked={allVisibleSelected}
+                        checked={allPageSelected}
                         ref={(el) => {
                           if (el) {
-                            el.indeterminate = visibleSelectedCount > 0 && !allVisibleSelected;
+                            el.indeterminate = pageSelectedCount > 0 && !allPageSelected;
                           }
                         }}
-                        onChange={toggleSelectAllVisible}
-                        title={allVisibleSelected ? 'Deselect all visible students' : 'Select all visible students'}
+                        onChange={toggleSelectAllPage}
+                        title={allPageSelected ? 'Deselect all students on this page' : 'Select all students on this page'}
                         className="rounded border-slate-300 text-[#043264] cursor-pointer"
                       />
                     </th>
                   )}
-                  <th className="py-3 px-2.5">Student ID & Name</th>
-                  <th className="py-3 px-2.5">Class & Level</th>
-                  <th className="py-3 px-2.5">CRM Activity</th>
-                  <th className="py-3 px-2.5 bg-blue-50/50 text-[#043264]">
-                    <div className="flex items-center gap-1 font-bold">
-                      <ClipboardCheck className="w-3.5 h-3.5 text-[#043264] shrink-0" />
-                      <span>Eval ({selectedMonth})</span>
-                    </div>
-                  </th>
+                  <th className="py-3 px-3">Student ID &amp; Name</th>
+                  <th className="py-3 px-2.5">Class &amp; Level</th>
+                  <th className="py-3 px-2.5">Parent &amp; CRM</th>
+                  <th className="py-3 px-2.5">Eval ({selectedMonth})</th>
                   <th className="py-3 px-2.5">Tuition Expiry</th>
                   <th className="py-3 px-2.5">Assigned HRT</th>
                   <th className="py-3 px-2.5">Assigned Teacher</th>
-                  <th className="py-3 px-2.5 text-right">Actions</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((student) => {
+                {paginatedStudents.map((student) => {
                   const tuition = getTuitionStatus(student.tuition_expiry_date);
                   const isSpecificHrt = Boolean(student.assigned_hrt_id);
                   const isSpecificTeacher = Boolean(student.assigned_teacher_name);
@@ -2138,240 +2355,267 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                       <td className="py-3 px-2.5">
                         <div className="space-y-1">
                           {(student.parent_phone?.trim() || student.parent_name?.trim()) && (
-                            <div className="flex items-center gap-1.5 font-mono text-slate-800 text-[11px]">
+                            <div className="flex items-center gap-1.5 text-[11px]">
                               {student.parent_phone?.trim() && (
-                                <>
-                                  <span className="p-1 rounded-md bg-blue-50 text-[#026fd7] hover:bg-blue-100 transition-colors cursor-pointer" title="Call parent">
-                                    <PhoneCall className="w-3 h-3" />
-                                  </span>
-                                  <span className="p-1 rounded-md bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors cursor-pointer" title="Send SMS">
-                                    <MessageSquare className="w-3 h-3" />
-                                  </span>
-                                  <span className="font-semibold">{student.parent_phone}</span>
-                                </>
+                                <span className="font-mono font-medium text-slate-800">{student.parent_phone}</span>
                               )}
                               {student.parent_name?.trim() && (
-                                <span className="text-[10px] text-slate-400 font-sans font-normal truncate max-w-[100px]">
-                                  ({tDb(student.parent_name)})
+                                <span className="text-[11px] text-slate-500 truncate max-w-[110px]">
+                                  {student.parent_phone?.trim() ? `(${tDb(student.parent_name)})` : tDb(student.parent_name)}
                                 </span>
                               )}
                             </div>
                           )}
 
                           {activity ? (
-                            <div className="text-[10px] text-slate-600 bg-slate-50 border border-slate-200/70 rounded-md px-2 py-1 flex items-start gap-1.5 max-w-[190px]">
-                              <span className="font-semibold text-sky-700 shrink-0">[{activity.type}]:</span>
-                              <span className="truncate" title={activity.summary}>{activity.summary}</span>
+                            <div className="text-[11px] text-slate-600 truncate max-w-[185px]" title={activity.summary}>
+                              <span className="font-medium text-slate-800">{activity.type}:</span> {activity.summary}
                             </div>
                           ) : (
-                            <div className="text-[10px] text-slate-400 italic">No recent CRM logs</div>
+                            <div className="text-[11px] text-slate-400">No CRM logs</div>
                           )}
                         </div>
                       </td>
 
                       {/* Monthly Assessment Status */}
-                      <td className="py-3 px-3 bg-blue-50/20">
+                      <td className="py-3 px-2.5">
                         {isEvaluated ? (
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                <span>Evaluated</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Evaluated
                               </span>
-                              <span className="text-[10px] text-slate-500 font-mono">
+                              <span className="text-[10px] text-slate-400 font-mono">
                                 {monthlyAssessment?.assessment_date}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1 text-[10px]">
-                              <span className="font-semibold text-slate-700">
-                                {monthlyAssessment?.progress_status || 'On Track'}
-                              </span>
-                              <span className="text-slate-400">•</span>
-                              <span className="text-slate-600 font-medium">
-                                L:{monthlyAssessment?.listening_score} S:{monthlyAssessment?.speaking_score} R:{monthlyAssessment?.reading_score} W:{monthlyAssessment?.writing_score}
-                              </span>
+                            <div className="text-[10px] text-slate-600 font-mono">
+                              L:{monthlyAssessment?.listening_score} S:{monthlyAssessment?.speaking_score} R:{monthlyAssessment?.reading_score} W:{monthlyAssessment?.writing_score}
                             </div>
                           </div>
                         ) : (
-                          <div className="space-y-1.5">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                              <Clock className="w-3 h-3 text-amber-600" />
-                              <span>Pending Eval</span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                              Pending
                             </span>
-                            <div>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenQuickAssess(student)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#043264] hover:bg-[#012147] text-white transition-all shadow-2xs cursor-pointer"
-                                title="Add 4-Skill Cambridge Assessment for this student"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>Assess Now</span>
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenQuickAssess(student)}
+                              className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#043264] hover:bg-[#012147] text-white transition-colors cursor-pointer"
+                            >
+                              Assess
+                            </button>
                           </div>
                         )}
                       </td>
 
                       {/* Tuition Expiry Date */}
-                      <td className="py-3 px-3">
-                        {student.tuition_expiry_date ? (
-                          <>
+                      <td className="py-3 px-2.5">
+                        {student.tuition_expiry_date && !student.tuition_expiry_date.startsWith('1970-01-01') ? (
+                          <button
+                            type="button"
+                            disabled={!canEditStudent}
+                            onClick={() => canEditStudent && handleOpenBulkTuition(student)}
+                            title={canEditStudent ? 'Click to update tuition expiry date' : undefined}
+                            className={`text-left ${canEditStudent ? 'hover:opacity-80 cursor-pointer' : ''}`}
+                          >
                             <div className="font-mono text-slate-800 font-medium">{student.tuition_expiry_date}</div>
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border mt-0.5 ${tuition.color}`}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium border mt-0.5 ${tuition.color}`}
                             >
                               <span className={`w-1.5 h-1.5 rounded-full ${tuition.badge}`} />
                               {tuition.label}
                             </span>
-                          </>
+                          </button>
+                        ) : canEditStudent ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenBulkTuition(student)}
+                            title="Click to set tuition expiry date"
+                            className="px-2 py-1 rounded text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            Set Expiry
+                          </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-500 border border-slate-200">
-                            {'Not set (Pending)'}
-                          </span>
+                          <span className="text-[11px] text-slate-400">Not set</span>
                         )}
                       </td>
 
                       {/* Assigned HRT */}
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-2.5">
                         <div className="font-medium text-slate-900">
                           {student.assigned_hrt?.full_name ||
                             student.current_class?.default_hrt_name ||
                             'Unassigned'}
                         </div>
-                        {isSpecificHrt ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 mt-0.5">
-                            <Shield className="w-2.5 h-2.5" />
-                            <span>Designated HRT</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mt-0.5">
-                            <span>Class Default</span>
-                          </span>
-                        )}
+                        <span
+                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 ${
+                            isSpecificHrt
+                              ? 'font-semibold text-[#043264] bg-blue-50/80 border border-blue-200/70'
+                              : 'text-slate-500 bg-slate-100'
+                          }`}
+                        >
+                          {isSpecificHrt ? 'Designated HRT' : 'Class Default'}
+                        </span>
                       </td>
 
                       {/* Assigned Teacher */}
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-2.5">
                         <div className="font-medium text-slate-900">{displayTeacherName}</div>
-                        {isSpecificTeacher ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200 mt-0.5">
-                            <GraduationCap className="w-2.5 h-2.5" />
-                            <span>Designated Teacher</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mt-0.5">
-                            <span>Class Default</span>
-                          </span>
-                        )}
+                        <span
+                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 ${
+                            isSpecificTeacher
+                              ? 'font-semibold text-[#043264] bg-blue-50/80 border border-blue-200/70'
+                              : 'text-slate-500 bg-slate-100'
+                          }`}
+                        >
+                          {isSpecificTeacher ? 'Designated Teacher' : 'Class Default'}
+                        </span>
                       </td>
 
-                      {/* Actions */}
+                      {/* Clean Compact Readable Actions + More Menu */}
                       <td className="py-3 px-3 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {canTransferClass && (
-                            <button
-                              type="button"
-                              title="Transfer student class (Admin & CM Only)"
-                              onClick={() => {
-                                setSelectedStudentForTransfer(student);
-                                setTransferClassId('');
-                                setTransferReason('');
-                              }}
-                              className="p-1.5 rounded-lg text-slate-600 hover:text-[#043264] hover:bg-blue-50 transition-colors"
-                            >
-                              <ArrowRightLeft className="w-4 h-4" />
-                            </button>
-                          )}
+                        <div className="inline-flex items-center gap-1.5 relative">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStudentForProfile(student)}
+                            className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            Profile
+                          </button>
 
                           {canEditStudent && (
-                            <>
-
-                              <button
-                                type="button"
-                                title="Assign or change designated HRT"
-                                onClick={() => {
-                                  setSelectedStudentForHrt(student);
-                                  setNewHrtId(student.assigned_hrt_id || '');
-                                  setHrtReason('');
-                                }}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-purple-600 hover:bg-purple-50 transition-colors"
-                              >
-                                <UserCheck className="w-4 h-4" />
-                              </button>
-
-                              <button
-                                type="button"
-                                title="Assign or change designated Teacher"
-                                onClick={() => {
-                                  setSelectedStudentForTeacher(student);
-                                  setNewTeacherName(student.assigned_teacher_name || '');
-                                  setTeacherReason('');
-                                }}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                              >
-                                <UserCog className="w-4 h-4" />
-                              </button>
-
-                              <button
-                                type="button"
-                                title={'Edit student'}
-                                onClick={() => handleOpenEditStudent(student)}
-                                className="p-1.5 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                            </>
-                          )}
-
-                          {canDeleteStudent && (
                             <button
                               type="button"
-                              title={'Delete student (Admin & CM Only)'}
-                              onClick={() => setDeletingStudent(student)}
-                              className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                              onClick={() => handleOpenEditStudent(student)}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              Edit
                             </button>
                           )}
 
-                          {/* Schedule Reminder Appointment (SOO, HT, CM, Admin) */}
-                          {canCreateReminder && (
+                          <div className="relative">
                             <button
                               type="button"
-                              title="Schedule Reminder / Task (SOO, HT, CM, Admin)"
-                              onClick={() => {
-                                setSelectedStudentForReminder(student);
-                                setReminderForm({
-                                  task_type: 'call_care',
-                                  title: `Follow-up reminder for ${student.full_name}`,
-                                  due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-                                  notes: '',
-                                });
-                              }}
-                              className="p-1.5 rounded-lg text-slate-600 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                              onClick={() =>
+                                setOpenActionMenuId((prev) => (prev === student.id ? null : student.id))
+                              }
+                              className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
                             >
-                              <Clock className="w-4 h-4" />
+                              More ▾
                             </button>
-                          )}
 
-                          <button
-                            type="button"
-                            title={'View Profile & Logcall'}
-                            onClick={() => setSelectedStudentForProfile(student)}
-                            className="p-1.5 rounded-lg text-slate-600 hover:text-[#043264] hover:bg-blue-50 transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
+                            {openActionMenuId === student.id && (
+                              <>
+                                <div
+                                  className="fixed inset-0 z-30"
+                                  onClick={() => setOpenActionMenuId(null)}
+                                />
+                                <div className="absolute right-0 mt-1 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-40 text-left">
+                                  {canEditStudent && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setSelectedStudentForHrt(student);
+                                          setNewHrtId(student.assigned_hrt_id || '');
+                                          setHrtReason('');
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                      >
+                                        Assign HRT
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setSelectedStudentForTeacher(student);
+                                          setNewTeacherName(student.assigned_teacher_name || '');
+                                          setTeacherReason('');
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                      >
+                                        Assign Teacher
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          handleOpenBulkTuition(student);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                      >
+                                        Set Tuition Expiry
+                                      </button>
+                                    </>
+                                  )}
 
-                          <button
-                            type="button"
-                            title="View transfer history"
-                            onClick={() => openHistoryModal(student)}
-                            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                          >
-                            <History className="w-4 h-4" />
-                          </button>
+                                  {canTransferClass && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        setSelectedStudentForTransfer(student);
+                                        setTransferClassId('');
+                                        setTransferReason('');
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                    >
+                                      Transfer Class
+                                    </button>
+                                  )}
+
+                                  {canCreateReminder && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        setSelectedStudentForReminder(student);
+                                        setReminderForm({
+                                          task_type: 'call_care',
+                                          title: `Follow-up reminder for ${student.full_name}`,
+                                          due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+                                          notes: '',
+                                        });
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                    >
+                                      Schedule Task
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      openHistoryModal(student);
+                                    }}
+                                    className="w-full text-left px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                  >
+                                    Transfer History
+                                  </button>
+
+                                  {canDeleteStudent && (
+                                    <div className="border-t border-slate-100 mt-1 pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setDeletingStudent(student);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 font-medium cursor-pointer"
+                                      >
+                                        Delete Student
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -2381,7 +2625,162 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
             </table>
           </div>
         )}
+
+        {/* Pagination Footer */}
+        {!loading && filteredStudents.length > 0 && (
+          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="flex items-center gap-3">
+              <span>
+                Showing{' '}
+                <strong className="text-slate-900">
+                  {pageSize <= 0 ? 1 : (Math.min(currentPage, totalPages) - 1) * pageSize + 1}
+                </strong>
+                –
+                <strong className="text-slate-900">
+                  {pageSize <= 0
+                    ? filteredStudents.length
+                    : Math.min(filteredStudents.length, Math.min(currentPage, totalPages) * pageSize)}
+                </strong>{' '}
+                of <strong className="text-slate-900">{filteredStudents.length}</strong> student(s)
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400">Rows:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none"
+                >
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                  <option value={0}>All</option>
+                </select>
+              </div>
+            </div>
+
+            {pageSize > 0 && totalPages > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-medium cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="px-2.5 py-1 font-semibold text-slate-700">
+                  Page {Math.min(currentPage, totalPages)} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-medium cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* =========================================================================
+          MODAL: SET / BULK UPDATE TUITION EXPIRY DATE
+      ========================================================================= */}
+      {showBulkTuitionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2 rounded-xl bg-emerald-50 text-emerald-700">
+                  <Calendar className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {selectedStudentIds.size === 1 ? 'Update Tuition Expiry Date' : 'Bulk Set Tuition Expiry Date'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Applying to <strong>{selectedStudentIds.size}</strong> selected student(s) • Syncs with Renewals
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkTuitionModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBulkTuitionSubmit} className="space-y-4 pt-4 text-xs">
+              <div>
+                <span className="block font-semibold text-slate-700 mb-1.5">Quick Term Presets</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: '+3 Months', months: 3 },
+                    { label: '+6 Months', months: 6 },
+                    { label: '+12 Months', months: 12 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.months}
+                      type="button"
+                      onClick={() => applyQuickTuitionPresetMonths(preset.months)}
+                      className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 font-semibold text-slate-700 hover:text-[#043264] transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Tuition Expiry Date</label>
+                <input
+                  type="date"
+                  disabled={bulkTuitionClear}
+                  value={bulkTuitionDate}
+                  onChange={(e) => setBulkTuitionDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-mono text-xs focus:outline-none focus:border-[#043264] disabled:opacity-50"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bulkTuitionClear}
+                  onChange={(e) => setBulkTuitionClear(e.target.checked)}
+                  className="rounded border-slate-300 text-[#043264]"
+                />
+                <span className="text-slate-700 font-medium">
+                  Clear expiry date (reset to Not Set / Pending)
+                </span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkTuitionModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkTuitionSubmitting}
+                  className="px-5 py-2 rounded-xl bg-[#043264] hover:bg-[#012147] text-white font-semibold shadow-sm disabled:opacity-60 cursor-pointer"
+                >
+                  {bulkTuitionSubmitting ? 'Saving...' : 'Save Tuition Expiry'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           MODAL: QUICK 4-SKILL CAMBRIDGE ASSESSMENT (Directly from Student List)
@@ -2932,15 +3331,15 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                         </div>
                         <span className="text-[10px] text-emerald-600 font-medium">Ready to enroll</span>
                       </div>
-                      <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-xl">
-                        <span className="text-[10px] uppercase font-bold text-amber-700">⚠️ Duplicates</span>
-                        <div className="text-xl font-bold text-amber-900 mt-0.5">
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl">
+                        <span className="text-[10px] uppercase font-bold text-amber-700">Duplicates</span>
+                        <div className="text-xl font-bold text-slate-900 mt-0.5">
                           {dotbResult.totalDuplicates}
                         </div>
-                        <span className="text-[10px] text-amber-600 font-medium">Skipped automatically</span>
+                        <span className="text-[10px] text-slate-500 font-medium">Skipped automatically</span>
                       </div>
-                      <div className="p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl">
-                        <span className="text-[10px] uppercase font-bold text-indigo-700">Cohorts Identified</span>
+                      <div className="p-3 bg-white border border-slate-200 rounded-xl">
+                        <span className="text-[10px] uppercase font-bold text-slate-600">Cohorts Identified</span>
                         <div className="text-xl font-bold text-slate-900 mt-0.5">
                           {dotbResult.classes.length}
                         </div>
@@ -2980,13 +3379,13 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                           className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800"
                         >
                           <option value="new_only">
-                            {`✨ New Students Only (${dotbResult.totalNew}) [Recommended]`}
+                            {`New Students Only (${dotbResult.totalNew}) [Recommended]`}
                           </option>
                           <option value="all">
                             {`All Records (${dotbResult.students.length})`}
                           </option>
                           <option value="duplicates_only">
-                            {`⚠️ Duplicates Only (${dotbResult.totalDuplicates})`}
+                            {`Duplicates Only (${dotbResult.totalDuplicates})`}
                           </option>
                         </select>
                       </div>
@@ -3010,8 +3409,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                               onChange={(e) => setAutoSkipDuplicates(e.target.checked)}
                               className="rounded border-slate-300 text-[#043264] focus:ring-[#043264]"
                             />
-                            <span className="text-[11px] font-semibold text-emerald-800">
-                              {'🛡️ Automatically skip duplicate students (Prevents duplicate profiles)'}
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              {'Automatically skip duplicate students (Prevents duplicate profiles)'}
                             </span>
                           </label>
                           <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -3147,7 +3546,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                             </span>
                             {skippedCount > 0 && (
                               <span className="text-[11px] text-amber-700 font-normal">
-                                {`🛡️ ${skippedCount} duplicate student(s) will be automatically skipped`}
+                                {`${skippedCount} duplicate student(s) will be automatically skipped`}
                               </span>
                             )}
                           </div>
@@ -3371,7 +3770,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({ onNavigate }) 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-xl text-white bg-purple-700 hover:bg-purple-800 font-semibold disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl text-white bg-[#043264] hover:bg-[#012147] font-semibold disabled:opacity-50"
                 >
                   {submitting
                     ? ('Saving...')

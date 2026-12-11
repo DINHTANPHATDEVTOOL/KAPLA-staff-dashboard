@@ -124,10 +124,14 @@ export const RenewalView: React.FC = () => {
     const unsubRenewals = subscribeToTableChanges('renewal_tracking', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubSettings = subscribeToTableChanges('system_settings', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     return () => {
       unsubRenewals();
       unsubStudents();
       unsubClasses();
+      unsubSettings();
+      unsubProfiles();
     };
   }, [currentBranch?.id]);
 
@@ -402,53 +406,46 @@ export const RenewalView: React.FC = () => {
       </div>
 
       {/* Metrics Header */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
-            <CalendarClock className="w-6 h-6" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'Total Renewal Records'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-slate-900">{stats.total}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'Total Tracked Students'}
-            </div>
-          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.total}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Configured tuition cycles</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-rose-50 text-rose-600 rounded-lg">
-            <AlertTriangle className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'Urgent Renewal (≤ 7 days)'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-rose-700">{stats.urgent}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'Urgent Renewal (≤ 7 days)'}
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.urgent}</span>
+            {stats.urgent > 0 && <span className="w-2 h-2 rounded-full bg-rose-500" />}
           </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Immediate outreach required</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-            <Clock className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {`Within Threshold (${config.tuition_warning_days_threshold}d)`}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-amber-700">{stats.warning}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {`Within Threshold (${config.tuition_warning_days_threshold} days)`}
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.warning}</span>
+            {stats.warning > 0 && <span className="w-2 h-2 rounded-full bg-amber-500" />}
           </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Approaching deadline</div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-            <CheckCircle2 className="w-6 h-6" />
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            {'Successfully Renewed'}
           </div>
-          <div>
-            <div className="text-2xl font-bold text-emerald-700">{stats.renewed}</div>
-            <div className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              {'Successfully Renewed'}
-            </div>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.renewed}</span>
+            {stats.renewed > 0 && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
           </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Completed re-enrollments</div>
         </div>
       </div>
 

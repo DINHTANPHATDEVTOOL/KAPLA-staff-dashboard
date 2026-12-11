@@ -487,14 +487,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Sign Out
+  // Sign Out (guaranteed clean local token wipe so switching accounts never bounces back)
   const signOut = async () => {
     setLoading(true);
     try {
       if (realSupabase) {
-        await realSupabase.auth.signOut();
+        try {
+          await realSupabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // ignore network errors during local sign-out
+        }
       }
-      localStorage.removeItem('kapla_mock_auth_user');
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('kapla_mock_auth_user');
+        Object.keys(localStorage).forEach((key) => {
+          if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+            localStorage.removeItem(key);
+          }
+        });
+        Object.keys(sessionStorage).forEach((key) => {
+          if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
+            sessionStorage.removeItem(key);
+          }
+        });
+      }
       setUser(null);
       setProfile(null);
       setMemberships([]);

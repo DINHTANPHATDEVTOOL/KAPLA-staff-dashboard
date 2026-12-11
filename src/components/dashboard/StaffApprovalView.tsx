@@ -120,9 +120,11 @@ export const StaffApprovalView: React.FC = () => {
     loadData();
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
+    const unsubAuditLogs = subscribeToTableChanges('audit_logs', loadData);
     return () => {
       unsubProfiles();
       unsubMemberships();
+      unsubAuditLogs();
     };
   }, [loadData]);
 

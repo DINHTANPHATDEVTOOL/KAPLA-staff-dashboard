@@ -62,6 +62,7 @@ export interface StaffDirectoryItem {
   phone?: string;
   assigned_classes: string[];
   status: AccountStatus;
+  is_auth_profile?: boolean;
 }
 
 export interface ClassRoom {

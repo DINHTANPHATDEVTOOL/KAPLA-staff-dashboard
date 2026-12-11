@@ -92,9 +92,19 @@ const getStatusMeta = (status: InterventionStatus, lang: 'vi' | 'en') => {
 
 interface InterventionsViewProps {
   onNavigate?: (section: DashboardNavSection) => void;
+  prefillIntervention?: {
+    studentId: string;
+    assessmentId?: string;
+    issue?: string;
+  } | null;
+  onClearPrefill?: () => void;
 }
 
-export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate }) => {
+export const InterventionsView: React.FC<InterventionsViewProps> = ({
+  onNavigate,
+  prefillIntervention,
+  onClearPrefill,
+}) => {
   const { currentBranch, profile, activeRole } = useAuth();
   const { language, tDb } = useLanguage();
   const isSysAdmin = profile?.system_role === 'system_admin';
@@ -132,6 +142,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
 
   const [newForm, setNewForm] = useState({
     student_id: '',
+    assessment_id: '',
     class_id: '',
     issue_description: '',
     root_cause: '',
@@ -171,14 +182,34 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
     const unsubClasses = subscribeToTableChanges('classes', loadData);
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
+    const unsubSuppMeta = subscribeToTableChanges('supplementary_sessions', loadData);
     return () => {
       unsubInterventions();
       unsubStudents();
       unsubClasses();
       unsubProfiles();
       unsubMemberships();
+      unsubSuppMeta();
     };
   }, [currentBranch?.id]);
+
+  useEffect(() => {
+    if (!prefillIntervention || students.length === 0) return;
+    const stu = students.find((s) => s.id === prefillIntervention.studentId);
+    setNewForm((prev) => ({
+      ...prev,
+      student_id: prefillIntervention.studentId,
+      assessment_id: prefillIntervention.assessmentId || '',
+      class_id: stu?.current_class_id || '',
+      issue_description: prefillIntervention.issue || prev.issue_description,
+      assigned_staff_id:
+        stu?.assigned_hrt_id || stu?.current_class?.default_hrt_id || profile?.id || prev.assigned_staff_id,
+    }));
+    if (canCreateIntervention) {
+      setShowCreateModal(true);
+    }
+    onClearPrefill?.();
+  }, [prefillIntervention, students, canCreateIntervention, profile?.id, onClearPrefill]);
 
   const handleStudentSelect = (studentId: string) => {
     const stu = students.find((s) => s.id === studentId);
@@ -199,6 +230,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
       const assignedStaffObj = teachers.find((t) => t.id === newForm.assigned_staff_id);
       await InterventionService.createIntervention({
         student_id: newForm.student_id,
+        assessment_id: newForm.assessment_id || undefined,
         class_id: newForm.class_id || undefined,
         branch_id: currentBranch.id,
         issue_description: newForm.issue_description.trim(),
@@ -213,6 +245,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
       setShowCreateModal(false);
       setNewForm({
         student_id: '',
+        assessment_id: '',
         class_id: '',
         issue_description: '',
         root_cause: '',
@@ -233,7 +266,7 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
       await InterventionService.updateStatus(id, 'in_progress');
       await loadData();
     } catch (err: any) {
-      alert(err.message || 'Update error');
+      setActionAlert({ type: 'error', text: err.message || 'Update error' });
     }
   };
 
@@ -299,18 +332,13 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-amber-50 text-amber-700">
-              <AlertTriangle className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {'Academic Interventions'}
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {`4-step intervention workflow: Open → In Progress → Resolved → Verified by Head Teacher / CM at ${currentBranch?.name || 'KAPLA'}`}
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            {'Academic Interventions'}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {`4-step remediation workflow: Open → In Progress → Resolved → Verified at ${currentBranch?.name || 'KAPLA'}`}
           </p>
         </div>
 
@@ -318,10 +346,9 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            {'Create Intervention Ticket'}
+            + Create Intervention
           </button>
         )}
       </div>
@@ -341,64 +368,73 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({ onNavigate
         </div>
       )}
 
-      {/* 4 Pipeline Stats Cards */}
+      {/* Unified Clean White Pipeline Stats Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div
           onClick={() => setStatusFilter(statusFilter === 'open' ? 'all' : 'open')}
-          className={`p-4 rounded-xl border cursor-pointer transition-all ${
-            statusFilter === 'open' ? 'ring-2 ring-rose-500 bg-rose-50/50' : 'bg-white hover:border-slate-300'
+          className={`p-4 rounded-xl border cursor-pointer transition-colors bg-white ${
+            statusFilter === 'open' ? 'border-[#043264] ring-1 ring-[#043264]' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'1. Open'}
           </span>
-          <div className="text-2xl font-bold text-rose-800 mt-1">{stats.open}</div>
-          <span className="text-[10px] text-slate-400">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.open}</span>
+            {stats.open > 0 && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
             {'Newly flagged risk'}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress')}
-          className={`p-4 rounded-xl border cursor-pointer transition-all ${
-            statusFilter === 'in_progress' ? 'ring-2 ring-amber-500 bg-amber-50/50' : 'bg-white hover:border-slate-300'
+          className={`p-4 rounded-xl border cursor-pointer transition-colors bg-white ${
+            statusFilter === 'in_progress' ? 'border-[#043264] ring-1 ring-[#043264]' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'2. In Progress'}
           </span>
-          <div className="text-2xl font-bold text-amber-800 mt-1">{stats.inProgress}</div>
-          <span className="text-[10px] text-slate-400">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.inProgress}</span>
+            {stats.inProgress > 0 && <span className="w-2 h-2 rounded-full bg-amber-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
             {'Tutoring underway'}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'resolved' ? 'all' : 'resolved')}
-          className={`p-4 rounded-xl border cursor-pointer transition-all ${
-            statusFilter === 'resolved' ? 'ring-2 ring-blue-500 bg-blue-50/50' : 'bg-white hover:border-slate-300'
+          className={`p-4 rounded-xl border cursor-pointer transition-colors bg-white ${
+            statusFilter === 'resolved' ? 'border-[#043264] ring-1 ring-[#043264]' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[11px] font-semibold text-blue-700 uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'3. Pending Verification'}
           </span>
-          <div className="text-2xl font-bold text-blue-800 mt-1">{stats.resolved}</div>
-          <span className="text-[10px] text-slate-400">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.resolved}</div>
+          <span className="text-[11px] text-slate-500">
             {'Re-assessment submitted'}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'verified' ? 'all' : 'verified')}
-          className={`p-4 rounded-xl border cursor-pointer transition-all ${
-            statusFilter === 'verified' ? 'ring-2 ring-emerald-500 bg-emerald-50/50' : 'bg-white hover:border-slate-300'
+          className={`p-4 rounded-xl border cursor-pointer transition-colors bg-white ${
+            statusFilter === 'verified' ? 'border-[#043264] ring-1 ring-[#043264]' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
-          <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'4. Verified'}
           </span>
-          <div className="text-2xl font-bold text-emerald-800 mt-1">{stats.verified}</div>
-          <span className="text-[10px] text-emerald-600">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.verified}</span>
+            {stats.verified > 0 && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
             {'HT / CM approved'}
           </span>
         </div>

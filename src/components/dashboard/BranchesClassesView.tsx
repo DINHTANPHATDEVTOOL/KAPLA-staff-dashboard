@@ -19,6 +19,7 @@ import {
   Building2,
   Calendar,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { Branch, ClassRoom, StaffDirectoryItem, StaffRole, ALL_STAFF_ROLES, ROLE_LABELS } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -64,7 +65,10 @@ export const BranchesClassesView: React.FC = () => {
   const [staffRole, setStaffRole] = useState<StaffRole>('Main Teacher');
   const [staffPhone, setStaffPhone] = useState('');
   const [staffAssignedClasses, setStaffAssignedClasses] = useState<string[]>([]);
+  const [staffClassSearch, setStaffClassSearch] = useState('');
   const [savingStaff, setSavingStaff] = useState(false);
+  const [deletingStaff, setDeletingStaff] = useState<StaffDirectoryItem | null>(null);
+  const [deletingStaffBusy, setDeletingStaffBusy] = useState(false);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -93,10 +97,12 @@ export const BranchesClassesView: React.FC = () => {
     const unsubClasses = subscribeToTableChanges('classes', loadData);
     const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     const unsubMemberships = subscribeToTableChanges('branch_memberships', loadData);
+    const unsubSuppMeta = subscribeToTableChanges('supplementary_sessions', loadData);
     return () => {
       unsubClasses();
       unsubProfiles();
       unsubMemberships();
+      unsubSuppMeta();
     };
   }, [loadData]);
 
@@ -200,6 +206,7 @@ export const BranchesClassesView: React.FC = () => {
     setStaffRole(staff.role || 'Main Teacher');
     setStaffPhone(staff.phone || '');
     setStaffAssignedClasses(staff.assigned_classes || []);
+    setStaffClassSearch('');
   };
 
   // Open Add Staff Modal
@@ -210,6 +217,25 @@ export const BranchesClassesView: React.FC = () => {
     setStaffRole('Main Teacher');
     setStaffPhone('');
     setStaffAssignedClasses([]);
+    setStaffClassSearch('');
+  };
+
+  const handleConfirmDeleteStaff = async () => {
+    if (!deletingStaff) return;
+    setDeletingStaffBusy(true);
+    try {
+      await StudentService.deleteStaffDirectoryItem(
+        deletingStaff.id,
+        currentBranch?.id || 'a0000000-0000-0000-0000-000000000001'
+      );
+      showToast(`Removed "${deletingStaff.full_name}" from Staff Directory.`, 'success');
+      setDeletingStaff(null);
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to remove staff entry.', 'error');
+    } finally {
+      setDeletingStaffBusy(false);
+    }
   };
 
   // Save Staff (Add & Edit)
@@ -429,14 +455,26 @@ export const BranchesClassesView: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         {canManage ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditStaff(staff)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#026fd7] hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-all"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            Edit
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditStaff(staff)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#026fd7] hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-all cursor-pointer"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </button>
+                            {!staff.is_auth_profile && (isSysAdmin || isCM) && (
+                              <button
+                                type="button"
+                                onClick={() => setDeletingStaff(staff)}
+                                title="Remove directory entry"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-rose-600 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-lg transition-all cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-slate-300 text-[11px]">—</span>
                         )}
@@ -615,13 +653,12 @@ export const BranchesClassesView: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Main Teacher <span className="text-rose-500">*</span>
+                  Main Teacher
                 </label>
                 <input
                   type="text"
-                  required
                   list="teacher-suggestions"
-                  placeholder="e.g. Leonid Formin"
+                  placeholder="e.g. Leonid Formin (Optional)"
                   value={mainTeacherName}
                   onChange={(e) => setMainTeacherName(e.target.value)}
                   className="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-[#026fd7] focus:ring-1 focus:ring-[#026fd7]"
@@ -788,41 +825,73 @@ export const BranchesClassesView: React.FC = () => {
                 />
               </div>
 
-              {/* Assigned Classes Selector */}
+              {/* Assigned Classes Selector with Live Search */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Assigned Classes ({staffAssignedClasses.length} selected)
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Assigned Classes ({staffAssignedClasses.length} selected)
+                  </label>
+                  {staffAssignedClasses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStaffAssignedClasses([])}
+                      className="text-[11px] text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
+                    >
+                      Clear selection
+                    </button>
+                  )}
+                </div>
+
+                {classes.length > 5 && (
+                  <div className="relative mb-2">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={staffClassSearch}
+                      onChange={(e) => setStaffClassSearch(e.target.value)}
+                      placeholder="Filter class code or level..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#026fd7]"
+                    />
+                  </div>
+                )}
+
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl max-h-40 overflow-y-auto space-y-1.5">
                   {classes.length === 0 ? (
                     <div className="text-xs text-slate-400">No classes registered yet.</div>
                   ) : (
-                    classes.map((cls) => {
-                      const isChecked = staffAssignedClasses.includes(cls.name);
-                      return (
-                        <label
-                          key={cls.id}
-                          className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer hover:bg-white p-1 rounded transition-colors"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setStaffAssignedClasses([...staffAssignedClasses, cls.name]);
-                              } else {
-                                setStaffAssignedClasses(
-                                  staffAssignedClasses.filter((c) => c !== cls.name)
-                                );
-                              }
-                            }}
-                            className="rounded border-slate-300 text-[#026fd7] focus:ring-[#026fd7]"
-                          />
-                          <span className="font-mono font-medium">{cls.name}</span>
-                          <span className="text-slate-400 text-[10px]">({cls.level})</span>
-                        </label>
-                      );
-                    })
+                    classes
+                      .filter(
+                        (cls) =>
+                          !staffClassSearch.trim() ||
+                          cls.name.toLowerCase().includes(staffClassSearch.trim().toLowerCase()) ||
+                          cls.level.toLowerCase().includes(staffClassSearch.trim().toLowerCase())
+                      )
+                      .map((cls) => {
+                        const isChecked = staffAssignedClasses.includes(cls.name);
+                        return (
+                          <label
+                            key={cls.id}
+                            className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer hover:bg-white p-1 rounded transition-colors"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setStaffAssignedClasses([...staffAssignedClasses, cls.name]);
+                                } else {
+                                  setStaffAssignedClasses(
+                                    staffAssignedClasses.filter((c) => c !== cls.name)
+                                  );
+                                }
+                              }}
+                              className="rounded border-slate-300 text-[#026fd7] focus:ring-[#026fd7]"
+                            />
+                            <span className="font-mono font-medium">{cls.name}</span>
+                            <span className="text-slate-400 text-[10px]">({cls.level})</span>
+                          </label>
+                        );
+                      })
                   )}
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">
@@ -851,6 +920,40 @@ export const BranchesClassesView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Remove Staff Directory Item Modal */}
+      {deletingStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-6 animate-in zoom-in-95">
+            <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <h3 className="font-display text-base font-bold text-slate-900">
+              Remove Staff from Directory?
+            </h3>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Remove <strong>{deletingStaff.full_name}</strong> ({deletingStaff.email}) from the campus Staff Directory and unassign any linked classes?
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletingStaff(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingStaffBusy}
+                onClick={handleConfirmDeleteStaff}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm disabled:opacity-50 cursor-pointer"
+              >
+                {deletingStaffBusy ? 'Removing...' : 'Remove Staff'}
+              </button>
+            </div>
           </div>
         </div>
       )}

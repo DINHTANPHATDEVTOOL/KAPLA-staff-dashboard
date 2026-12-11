@@ -38,8 +38,9 @@ import {
   SkillCompetencyLevel,
   ProgressEvaluation,
 } from '../../types';
-import { AssessmentService, StudentService, realSupabase, MockStorageService, subscribeToTableChanges } from '../../lib/supabase';
+import { AssessmentService, StudentService, subscribeToTableChanges } from '../../lib/supabase';
 import { StudentProfileModal } from './StudentProfileModal';
+import { StudentSelector } from './StudentSelector';
 
 interface AssessmentsViewProps {
   onNavigateToIntervention?: (studentId: string, assessmentId: string, issue: string) => void;
@@ -97,6 +98,22 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
   }, []);
   const [assessmentViewTab, setAssessmentViewTab] = useState<'completed' | 'pending'>('completed');
   const [targetMonth, setTargetMonth] = useState<string>(currentMonthKey);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const recentMonthOptions = useMemo(() => {
+    const opts: { key: string; label: string }[] = [];
+    const base = new Date();
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const monthName = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      opts.push({
+        key,
+        label: i === 0 ? `This Month (${key})` : `${monthName} (${key})`,
+      });
+    }
+    return opts;
+  }, []);
 
   // Modal Create 4-Skill Assessment state (Image 2)
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -136,22 +153,14 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [assessList, stuList] = await Promise.all([
+      const [assessList, stuList, clsList] = await Promise.all([
         AssessmentService.getAssessments(branchId),
         StudentService.getStudents(branchId, profile?.id, isSysAdmin, isCM),
+        StudentService.getClasses(branchId),
       ]);
       setAssessments(assessList);
       setStudents(stuList);
-
-      if (realSupabase) {
-        let cq = realSupabase.from('classes').select('*').eq('status', 'active');
-        if (branchId) cq = cq.eq('branch_id', branchId);
-        const { data: cData } = await cq;
-        if (cData) setClasses(cData);
-      } else {
-        const cls = MockStorageService.getClasses();
-        setClasses(branchId ? cls.filter((c) => c.branch_id === branchId) : cls);
-      }
+      setClasses(clsList);
     } catch (err) {
       console.error('Error loading assessments:', err);
     } finally {
@@ -164,10 +173,12 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
     const unsubAssessments = subscribeToTableChanges('student_assessments', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     return () => {
       unsubAssessments();
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
     };
   }, [currentBranch?.id]);
 
@@ -289,7 +300,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
       await loadData();
     } catch (err: any) {
       console.error('Error creating assessment:', err);
-      alert(err.message || 'Error saving assessment');
+      setNotice({ type: 'error', text: err.message || 'Error saving assessment' });
     } finally {
       setSubmitting(false);
     }
@@ -369,48 +380,36 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
 
   return (
     <div className="space-y-6">
-      {/* ==================================================================== */}
       {/* HEADER WITH VIEW MODE TOGGLE & ACTION */}
-      {/* ==================================================================== */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-blue-50 text-[#043264]">
-              <ClipboardCheck className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {t('assessments.title', '4-Skill Competency Assessments')}
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {`Track Listening, Speaking, Reading, Writing via Cambridge & Oxford standards at ${currentBranch?.name || 'KAPLA'}`}
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            {t('assessments.title', '4-Skill Competency Assessments')}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {`Evaluate Listening, Speaking, Reading, and Writing at ${currentBranch?.name || 'KAPLA'}`}
           </p>
         </div>
 
         <div className="flex items-center gap-2 self-stretch sm:self-auto">
-          {/* View Mode Toggle: Log Table vs Cards */}
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200">
+          <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 border border-slate-200">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                viewMode === 'table' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                viewMode === 'table' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
-              title={t('assessments.viewModeLog', 'Log / Table View')}
             >
-              <List className="w-4 h-4" />
-              <span className="hidden md:inline">{t('assessments.viewModeLog', 'Log View')}</span>
+              {t('assessments.viewModeLog', 'Table View')}
             </button>
             <button
               type="button"
               onClick={() => setViewMode('cards')}
-              className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                viewMode === 'cards' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                viewMode === 'cards' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
-              title={t('assessments.viewModeCards', 'Card View')}
             >
-              <LayoutGrid className="w-4 h-4" />
-              <span className="hidden md:inline">{t('assessments.viewModeCards', 'Cards')}</span>
+              {t('assessments.viewModeCards', 'Card View')}
             </button>
           </div>
 
@@ -418,7 +417,6 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
             <button
               type="button"
               onClick={() => {
-                // Pre-select first student if available
                 if (!form.student_id && students.length > 0) {
                   const s = students[0];
                   setForm((prev) => ({
@@ -429,87 +427,89 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                 }
                 setShowModal(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              {t('assessments.addBtn', 'Add 4-Skill Assessment')}
+              + {t('assessments.addBtn', 'Add Assessment')}
             </button>
           )}
         </div>
       </div>
 
-      {/* ==================================================================== */}
-      {/* STATS CARDS */}
-      {/* ==================================================================== */}
+      {/* UNIFIED CLEAN WHITE STATS CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'Total Assessments'}
           </span>
-          <div className="text-2xl font-bold text-slate-900 mt-1">{stats.total}</div>
-          <span className="text-[10px] text-slate-400">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.total}</div>
+          <span className="text-[11px] text-slate-500">
             {'Evaluated cohort records'}
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-emerald-200 bg-emerald-50/40">
-          <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'On Track & Above'}
           </span>
-          <div className="text-2xl font-bold text-emerald-800 mt-1">{stats.safeCount}</div>
-          <span className="text-[10px] text-emerald-600">
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.safeCount}</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <span className="text-[11px] text-slate-500">
             {'Competency standards met'}
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-rose-200 bg-rose-50/40">
-          <span className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'Academic Risk (< Level)'}
           </span>
-          <div className="text-2xl font-bold text-rose-800 mt-1">{stats.riskCount}</div>
-          <span className="text-[10px] text-rose-600 font-medium">
-            {'Requires Intervention'}
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.riskCount}</span>
+            {stats.riskCount > 0 && <span className="w-2 h-2 rounded-full bg-rose-500" />}
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {'Requires intervention'}
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-blue-200 bg-blue-50/40">
-          <span className="text-[11px] font-semibold text-blue-700 uppercase tracking-wider">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
             {'Progress Rate'}
           </span>
-          <div className="text-2xl font-bold text-blue-800 mt-1">{stats.improvedRate}%</div>
-          <span className="text-[10px] text-blue-600">
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.improvedRate}%</div>
+          <span className="text-[11px] text-slate-500">
             {'Marked as Improved'}
           </span>
         </div>
       </div>
 
-      {/* Primary Tab Selector (Completed Assessments vs Pending Students for Target Month) */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">
+      {/* Primary Tab Selector (Completed vs Pending) */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
+        <div className="inline-flex p-1 rounded-lg bg-slate-100 border border-slate-200">
           <button
             type="button"
             onClick={() => setAssessmentViewTab('completed')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all ${
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
               assessmentViewTab === 'completed'
-                ? 'bg-white text-[#043264] shadow-xs'
+                ? 'bg-white text-[#043264] shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <ClipboardCheck className="w-4 h-4 text-[#043264]" />
-            <span>Completed Assessments ({filteredAssessments.length})</span>
+            Completed Assessments ({filteredAssessments.length})
           </button>
 
           <button
             type="button"
             onClick={() => setAssessmentViewTab('pending')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all ${
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
               assessmentViewTab === 'pending'
-                ? 'bg-amber-500 text-white shadow-xs'
-                : 'text-amber-700 hover:bg-amber-50'
+                ? 'bg-white text-[#043264] shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>⚠️ Pending Students to Assess ({pendingStudents.length})</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+            <span>Pending Students to Assess ({pendingStudents.length})</span>
           </button>
         </div>
 
@@ -522,14 +522,30 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
             onChange={(e) => setTargetMonth(e.target.value)}
             className="bg-transparent text-xs font-bold text-[#043264] focus:outline-none cursor-pointer"
           >
-            <option value={currentMonthKey}>This Month ({currentMonthKey})</option>
-            <option value="2026-10">October 2026 (2026-10)</option>
-            <option value="2026-09">September 2026 (2026-09)</option>
-            <option value="2026-08">August 2026 (2026-08)</option>
+            {recentMonthOptions.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
             <option value="all">All Months</option>
           </select>
         </div>
       </div>
+
+      {notice && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-medium ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} className="text-slate-400 hover:text-slate-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* ==================================================================== */}
       {/* FILTER CONTROLS (DotB style: Date Range, Class, Risky, Progress) */}
@@ -734,7 +750,11 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                       </td>
 
                       <td className="py-3 px-4">
-                        <span className="font-mono text-[11px] text-slate-700">{s.tuition_expiry_date}</span>
+                        <span className="font-mono text-[11px] text-slate-700">
+                          {s.tuition_expiry_date && !s.tuition_expiry_date.startsWith('1970-01-01')
+                            ? s.tuition_expiry_date
+                            : 'Not set'}
+                        </span>
                       </td>
 
                       <td className="py-3 px-4 text-right">
@@ -1112,97 +1132,20 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
             </div>
 
             <form onSubmit={handleCreate} className="space-y-4 pt-4 text-xs">
-              {/* SECTION 1: Student Selection (Filter by Class Code first) * */}
+              {/* SECTION 1: Searchable & Class-Filtered Student Selection * */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block font-semibold text-slate-800">
-                    {t('assessments.studentSelection', 'Student Selection (Filter by Class Code first)')}
-                    <span className="text-rose-500 ml-0.5">*</span>
-                  </label>
-                  {selectedStudent && !isChangingStudent && (
-                    <button
-                      type="button"
-                      onClick={() => setIsChangingStudent(true)}
-                      className="text-xs font-semibold text-[#026fd7] hover:underline"
-                    >
-                      {t('assessments.switchStudent', 'Switch student')}
-                    </button>
-                  )}
-                </div>
-
-                {/* Selected Student Preview Card (Exact look of Image 2) */}
-                {selectedStudent && !isChangingStudent ? (
-                  <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/30 flex items-center justify-between gap-3 shadow-2xs">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[#043264] text-white font-bold text-sm flex items-center justify-center shadow-xs">
-                        {selectedStudent.full_name.charAt(0)}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 text-sm">{selectedStudent.full_name}</span>
-                          <span className="px-2 py-0.5 rounded-md bg-white text-[#043264] font-mono font-bold text-[11px] border border-blue-200">
-                            {selectedStudent.student_code}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          Class: {selectedStudent.current_class?.name || 'Unassigned'} • Level:{' '}
-                          {selectedStudent.current_class?.level || '—'} • Main Teacher:{' '}
-                          {selectedStudent.assigned_teacher_name || selectedStudent.current_class?.main_teacher_name || 'Unassigned'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsChangingStudent(true)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-semibold text-slate-700 text-xs shadow-2xs"
-                    >
-                      {t('assessments.changeStudent', 'Change')}
-                    </button>
-                  </div>
-                ) : (
-                  /* Class filter + Student selector dropdown */
-                  <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div>
-                      <span className="text-[11px] text-slate-500 block mb-1">
-                        {'Step 1: Filter by Class Cohort'}
-                      </span>
-                      <select
-                        value={filterClassForSelect}
-                        onChange={(e) => setFilterClassForSelect(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white"
-                      >
-                        <option value="">{isTeacher ? '-- All Assigned Classes --' : '-- All Classes --'}</option>
-                        {displayedClasses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.level})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <span className="text-[11px] text-slate-500 block mb-1">
-                        {'Step 2: Select Student *'}
-                      </span>
-                      <select
-                        required
-                        value={form.student_id}
-                        onChange={(e) => handleStudentSelect(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white font-medium"
-                      >
-                        <option value="">
-                          {'-- Choose student --'}
-                        </option>
-                        {modalFilteredStudents.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.full_name} ({s.student_code}) - {s.current_class?.name || 'PH-L6-0030'}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                )}
+                <label className="block font-semibold text-slate-800 mb-1.5">
+                  {t('assessments.studentSelection', 'Select Student (Filter by Class or Search Name)')}
+                  <span className="text-rose-500 ml-0.5">*</span>
+                </label>
+                <StudentSelector
+                  students={students}
+                  classes={displayedClasses}
+                  value={form.student_id}
+                  onChange={handleStudentSelect}
+                  required
+                  placeholder="Search student by name, nickname, code, or class..."
+                />
               </div>
 
               {/* SECTION 2: Term *, Date *, Progress vs Previous (Exact look of Image 2) */}

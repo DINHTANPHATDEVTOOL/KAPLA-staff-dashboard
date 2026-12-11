@@ -132,13 +132,19 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
     };
 
     fetchStudentData();
-    const unsubStudents = subscribeToTableChanges('students', fetchStudentData);
-    const unsubClasses = subscribeToTableChanges('classes', fetchStudentData);
+    const unsubs = [
+      subscribeToTableChanges('students', fetchStudentData),
+      subscribeToTableChanges('classes', fetchStudentData),
+      subscribeToTableChanges('student_assessments', fetchStudentData),
+      subscribeToTableChanges('parent_feedbacks', fetchStudentData),
+      subscribeToTableChanges('interventions', fetchStudentData),
+      subscribeToTableChanges('student_tasks', fetchStudentData),
+      subscribeToTableChanges('supplementary_sessions', fetchStudentData),
+    ];
 
     return () => {
       mounted = false;
-      unsubStudents();
-      unsubClasses();
+      unsubs.forEach((u) => u());
     };
   }, [student, isOpen]);
 

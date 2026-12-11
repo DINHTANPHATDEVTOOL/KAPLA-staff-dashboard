@@ -35,7 +35,6 @@ import { useAuth } from '../../context/AuthContext';
 import { EmailDispatchLogEntry, DashboardNavSection } from '../../types';
 import {
   EmailNotificationService,
-  MockStorageService,
   subscribeToTableChanges,
 } from '../../lib/supabase';
 import { buildKaplaEmailHtml } from '../../lib/emailTemplate';
@@ -45,7 +44,7 @@ interface AutomatedEmailsViewProps {
 }
 
 export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavigate }) => {
-  const { profile, activeRole } = useAuth();
+  const { profile, activeRole, currentBranch } = useAuth();
   const isSysAdmin = profile?.system_role === 'system_admin';
   const isCM = activeRole === 'CM';
   const isHT = activeRole === 'Head Teacher' || (activeRole as string) === 'HT';
@@ -78,12 +77,14 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
   const [testSending, setTestSending] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const loadData = () => {
+  const loadData = async () => {
     setLoading(true);
     try {
-      const emailLogs = EmailNotificationService.getEmailLogs();
+      const [emailLogs, config] = await Promise.all([
+        EmailNotificationService.fetchCloudEmailLogs(currentBranch?.id),
+        EmailNotificationService.fetchCloudEmailConfig(currentBranch?.id),
+      ]);
       setLogs(emailLogs);
-      const config = MockStorageService.getSystemConfig();
       if (config?.email_provider) setEngineTab(config.email_provider);
       if (config?.sender_email) setSenderEmail(config.sender_email);
       if (config?.gmail_app_password) setAppPassword(config.gmail_app_password);
@@ -96,8 +97,13 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
 
   useEffect(() => {
     loadData();
-    return subscribeToTableChanges('kapla_mock_email_logs', loadData);
-  }, []);
+    const unsubCloudLogs = subscribeToTableChanges('supplementary_sessions', loadData);
+    const unsubSettings = subscribeToTableChanges('system_settings', loadData);
+    return () => {
+      unsubCloudLogs();
+      unsubSettings();
+    };
+  }, [currentBranch?.id]);
 
   // Filtered Logs
   const filteredLogs = useMemo(() => {
@@ -127,18 +133,18 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
     if (engineTab === 'resend') {
-      EmailNotificationService.saveResendConfig(resendApiKey, resendSender);
+      EmailNotificationService.saveResendConfig(resendApiKey, resendSender, currentBranch?.id);
       setShowConfigSaved(true);
       setToastMessage({
         type: 'success',
-        text: `Resend Transactional API configuration saved! Default sender bound to ${resendSender}.`,
+        text: `Resend Transactional API configuration saved to Cloud DB! Default sender bound to ${resendSender}.`,
       });
     } else {
-      EmailNotificationService.saveSmtpConfig(senderEmail, appPassword);
+      EmailNotificationService.saveSmtpConfig(senderEmail, appPassword, currentBranch?.id);
       setShowConfigSaved(true);
       setToastMessage({
         type: 'success',
-        text: `Google SMTP configuration saved! Outgoing automated dispatcher bound to ${senderEmail}.`,
+        text: `Google SMTP configuration saved to Cloud DB! Outgoing automated dispatcher bound to ${senderEmail}.`,
       });
     }
     setTimeout(() => setShowConfigSaved(false), 3000);
@@ -183,17 +189,17 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
   const getActionBadge = (type: string) => {
     switch (type) {
       case 'reminder':
-        return { label: 'Reminder Appointment', color: 'bg-blue-50 text-[#043264] border-blue-200' };
+        return { label: 'Reminder Appointment', color: 'bg-slate-100 text-[#043264] border-slate-200' };
       case 'renewal':
         return { label: 'Tuition Renewal', color: 'bg-amber-50 text-amber-800 border-amber-200' };
       case 'feedback':
         return { label: 'Parent Feedback', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
       case 'intervention':
-        return { label: 'Intervention Care', color: 'bg-purple-50 text-purple-800 border-purple-200' };
+        return { label: 'Intervention Care', color: 'bg-amber-50 text-amber-800 border-amber-200' };
       case 'test':
-        return { label: 'Live Test Email', color: 'bg-indigo-50 text-indigo-800 border-indigo-200' };
+        return { label: 'Live Test Email', color: 'bg-slate-100 text-slate-700 border-slate-200' };
       case 'onboarding':
-        return { label: 'Staff Onboarding Approval', color: 'bg-teal-50 text-teal-800 border-teal-200' };
+        return { label: 'Staff Onboarding Approval', color: 'bg-blue-50/70 text-[#043264] border-blue-200' };
       default:
         return { label: 'System Notification', color: 'bg-slate-100 text-slate-800 border-slate-200' };
     }

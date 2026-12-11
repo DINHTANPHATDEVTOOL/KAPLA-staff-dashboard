@@ -54,9 +54,9 @@ export const CareTasksView: React.FC = () => {
     { label: string; color: string; icon: React.ComponentType<{ className?: string }> }
   > = {
     task_admin: { label: 'Task Admin', color: 'bg-slate-100 text-slate-800 border-slate-300', icon: Shield },
-    call_care: { label: 'Call care', color: 'bg-blue-50 text-blue-700 border-blue-200', icon: PhoneCall },
+    call_care: { label: 'Call care', color: 'bg-blue-50/80 text-[#043264] border-blue-200', icon: PhoneCall },
     call_epp: { label: 'Call EPP', color: 'bg-amber-50 text-amber-800 border-amber-200', icon: Phone },
-    parent_meeting: { label: 'Parent Meeting', color: 'bg-purple-50 text-purple-700 border-purple-200', icon: Users },
+    parent_meeting: { label: 'Parent Meeting', color: 'bg-slate-100 text-[#043264] border-slate-200', icon: Users },
     tutoring: { label: 'Tutoring', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: GraduationCap },
     // Aliases for backward compatibility
     care_call: { label: 'Call care', color: 'bg-blue-50 text-blue-700 border-blue-200', icon: PhoneCall },
@@ -116,10 +116,12 @@ export const CareTasksView: React.FC = () => {
     const unsubTasks = subscribeToTableChanges('student_tasks', loadData);
     const unsubStudents = subscribeToTableChanges('students', loadData);
     const unsubClasses = subscribeToTableChanges('classes', loadData);
+    const unsubProfiles = subscribeToTableChanges('profiles', loadData);
     return () => {
       unsubTasks();
       unsubStudents();
       unsubClasses();
+      unsubProfiles();
     };
   }, [currentBranch?.id, profile?.id, isSysAdmin, isCM, isHT, isSOO]);
 
@@ -241,37 +243,24 @@ export const CareTasksView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-purple-50 text-purple-700">
-              <ClipboardList className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              HRT Care Tasks & Reminder Worklist
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Student care and reminder duties with automated staff alerts at {currentBranch?.name ? tDb(currentBranch.name) : 'KAPLA'}
+          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+            HRT Care Tasks &amp; Reminder Worklist
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Student care and reminder duties at {currentBranch?.name ? tDb(currentBranch.name) : 'KAPLA'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Automated Email Sender Tag */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-[#043264] font-medium">
-            <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span>Auto Dispatch: <strong className="font-mono">{EmailNotificationService.getSenderEmail()}</strong></span>
-          </div>
-
-          {/* Customer Requirement: SOO, HT, CM (and Admin) can create reminder appointments */}
+        <div className="flex flex-wrap items-center gap-2">
           {canCreateReminder && (
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors shadow-xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>Schedule Reminder / Task</span>
+              + Schedule Reminder / Task
             </button>
           )}
         </div>
