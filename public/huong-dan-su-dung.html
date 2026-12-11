@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hướng Dẫn Sử Dụng — KAPLA Staff Portal</title>
+  <title>KAPLA Staff Portal — User Guide</title>
   <style>
     :root {
       --navy: #043264;
@@ -26,6 +26,10 @@
       -webkit-font-smoothing: antialiased;
     }
 
+    /* Bilingual display rules */
+    body[data-lang="en"] .lang-vi { display: none !important; }
+    body[data-lang="vi"] .lang-en { display: none !important; }
+
     /* Header */
     .hero {
       background: var(--navy);
@@ -43,13 +47,13 @@
       gap: 16px;
     }
     .hero h1 { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; }
-    .hero p { font-size: 13.5px; color: #cbd5e1; margin-top: 4px; max-width: 650px; }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .hero p { font-size: 13.5px; color: #cbd5e1; margin-top: 4px; max-width: 640px; }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 9px 16px;
+      padding: 8px 15px;
       border-radius: 9px;
       font-size: 12.5px;
       font-weight: 600;
@@ -62,6 +66,31 @@
     .btn-white:hover { background: #f1f5f9; }
     .btn-outline { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.25); }
     .btn-outline:hover { background: rgba(255,255,255,0.2); }
+
+    /* Language Switcher */
+    .lang-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .lang-btn {
+      padding: 5px 12px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .lang-btn.active {
+      background: #fff;
+      color: var(--navy);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+    }
 
     /* Sticky Role Picker */
     .role-bar-wrap {
@@ -268,7 +297,7 @@
       color: #92400e;
     }
 
-    /* Common Section (Password + FAQ) */
+    /* Smart Features Accordion */
     .divider-title {
       font-size: 17px;
       font-weight: 800;
@@ -317,18 +346,34 @@
     }
   </style>
 </head>
-<body>
+<body data-lang="en">
 
   <!-- HEADER -->
   <header class="hero">
     <div class="hero-inner">
       <div>
-        <h1>Hướng Dẫn Sử Dụng KAPLA Staff Portal</h1>
-        <p>Chọn đúng <strong>Vai trò</strong> của bạn bên dưới để xem danh sách chức năng và hướng dẫn từng nút bấm ngay trên ảnh chụp giao diện thật.</p>
+        <h1>
+          <span class="lang-en">KAPLA Staff Portal — User Guide</span>
+          <span class="lang-vi">Hướng Dẫn Sử Dụng KAPLA Staff Portal</span>
+        </h1>
+        <p>
+          <span class="lang-en">Select your role below to see your available features and step-by-step instructions directly on real dashboard screens.</span>
+          <span class="lang-vi">Chọn đúng vai trò của bạn bên dưới để xem danh sách chức năng và hướng dẫn từng nút bấm ngay trên ảnh chụp giao diện thật.</span>
+        </p>
       </div>
       <div class="hero-actions">
-        <a class="btn btn-white" href="https://kapla.io.vn" target="_blank" rel="noopener">Mở trang quản lý KAPLA →</a>
-        <button class="btn btn-outline" type="button" onclick="window.print()">In / Lưu PDF</button>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button class="lang-btn active" type="button" data-set-lang="en">English</button>
+          <button class="lang-btn" type="button" data-set-lang="vi">Tiếng Việt</button>
+        </div>
+        <a class="btn btn-white" href="https://kapla.io.vn" target="_blank" rel="noopener">
+          <span class="lang-en">Open KAPLA Portal →</span>
+          <span class="lang-vi">Mở trang quản lý KAPLA →</span>
+        </a>
+        <button class="btn btn-outline" type="button" onclick="window.print()">
+          <span class="lang-en">Print / Save PDF</span>
+          <span class="lang-vi">In / Lưu PDF</span>
+        </button>
       </div>
     </div>
   </header>
@@ -336,7 +381,10 @@
   <!-- ROLE SWITCHER -->
   <div class="role-bar-wrap">
     <div class="role-bar" role="tablist">
-      <span class="role-label">Chọn vai trò của bạn:</span>
+      <span class="role-label">
+        <span class="lang-en">Select your role:</span>
+        <span class="lang-vi">Chọn vai trò của bạn:</span>
+      </span>
       <button class="role-tab active" type="button" data-role="cm">CM / System Admin</button>
       <button class="role-tab" type="button" data-role="ht">Head Teacher / SOO</button>
       <button class="role-tab" type="button" data-role="hrt">HRT / EC</button>
@@ -352,33 +400,46 @@
     <section id="panel-cm" class="role-panel active">
       <div class="role-intro">
         <h2>Center Manager &amp; System Admin</h2>
-        <p>Quản lý toàn bộ cơ sở, theo dõi tình hình học vụ và học phí, nhập danh sách học viên, phân công lớp học và duyệt tài khoản nhân sự.</p>
+        <p>
+          <span class="lang-en">Manage the entire campus, monitor academic progress and tuition renewals, import student rosters, assign staff to classes, and approve new staff accounts.</span>
+          <span class="lang-vi">Quản lý toàn bộ cơ sở, theo dõi tình hình học vụ và học phí, nhập danh sách học viên, phân công lớp học và duyệt tài khoản nhân sự.</span>
+        </p>
         <div class="feature-chips">
           <div class="feature-chip">
             <strong>Academic Overview</strong>
-            <span>Xem tổng sĩ số, việc cần ưu tiên hôm nay và xuất báo cáo tổng hợp tháng bằng file Excel.</span>
+            <span class="lang-en">View total enrollment, today's priority tasks, and download the monthly Excel summary report.</span>
+            <span class="lang-vi">Xem tổng sĩ số, việc cần ưu tiên hôm nay và xuất báo cáo tổng hợp tháng bằng file Excel.</span>
           </div>
           <div class="feature-chip">
             <strong>Student Records</strong>
-            <span>Thêm/Sửa/Xóa học viên, nhập file DotB, nhập học phí &amp; SĐT phụ huynh, phân công &amp; lên lớp hàng loạt.</span>
+            <span class="lang-en">Add, edit, or delete students; import DotB lists; import tuition dates and parent phone numbers; promote classes and assign staff in bulk.</span>
+            <span class="lang-vi">Thêm/Sửa/Xóa học viên, nhập file DotB, nhập học phí &amp; SĐT phụ huynh, phân công &amp; lên lớp hàng loạt.</span>
           </div>
           <div class="feature-chip">
             <strong>Branches &amp; Classes</strong>
-            <span>Thêm/Sửa nhân sự, phân công lớp, đổi mã lớp khi lên khóa, xem tải công việc và xuất danh sách điểm danh lớp.</span>
+            <span class="lang-en">Add or edit staff, assign classes, rename class codes when cohorts level up, monitor Workload, and export class rosters.</span>
+            <span class="lang-vi">Thêm/Sửa nhân sự, phân công lớp, đổi mã lớp khi lên khóa, xem tải công việc và xuất danh sách điểm danh lớp.</span>
           </div>
           <div class="feature-chip">
             <strong>Staff &amp; Permissions</strong>
-            <span>Duyệt tài khoản nhân viên mới đăng ký, cấp vai trò hoặc tạm khóa tài khoản khi nhân sự nghỉ việc.</span>
+            <span class="lang-en">Approve newly registered staff accounts, assign campus roles, or disable accounts when staff leave.</span>
+            <span class="lang-vi">Duyệt tài khoản nhân viên mới đăng ký, cấp vai trò hoặc tạm khóa tài khoản khi nhân sự nghỉ việc.</span>
           </div>
         </div>
       </div>
 
-      <!-- Shot 1: Overview & Top Controls -->
+      <!-- Shot 1: Overview -->
       <div class="guide-block">
-        <h3>Bước 1: Màn hình chính — Academic Overview &amp; Thanh công cụ phía trên</h3>
-        <p class="sub">Màn hình đầu tiên ngay sau khi đăng nhập. Mọi số liệu đều tự động cập nhật trực tiếp giữa các máy.</p>
+        <h3>
+          <span class="lang-en">Step 1: Main Screen — Academic Overview &amp; Top Controls</span>
+          <span class="lang-vi">Bước 1: Màn hình chính — Academic Overview &amp; Thanh công cụ phía trên</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">The first screen after signing in. Every update is automatically shared across all staff computers right away.</span>
+          <span class="lang-vi">Màn hình đầu tiên ngay sau khi đăng nhập. Mọi số liệu đều tự động cập nhật trực tiếp giữa các máy.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/01-overview.png" alt="Màn hình Academic Overview" />
+          <img src="./guide-images/01-overview.png" alt="Academic Overview screen" />
           <div class="red-box" style="left:49.5%; top:1.1%; width:20.6%; height:4.3%;"><span class="red-num bottom-left">1</span></div>
           <div class="red-box" style="left:87.4%; top:1.1%; width:2.9%; height:4.3%;"><span class="red-num bottom-left">2</span></div>
           <div class="red-box" style="left:92.9%; top:1.1%; width:4.7%; height:4.3%;"><span class="red-num bottom-left">3</span></div>
@@ -386,20 +447,46 @@
           <div class="red-box" style="left:20.4%; top:31.8%; width:76.3%; height:19.8%;"><span class="red-num">5</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div><strong>Tìm kiếm nhanh mọi nơi:</strong> Bấm vào ô <span class="ui-label">Search student, class, or staff...</span> để gõ tên học viên, nickname, mã lớp hoặc tên giáo viên. Bấm vào kết quả để mở ngay hồ sơ.</div></li>
-          <li><span class="legend-badge">2</span><div><strong>Chuông thông báo việc tồn:</strong> Hiện số đầu việc đang chờ xử lý (tài khoản chờ duyệt, phản hồi phụ huynh, học phí sắp hết hạn).</div></li>
-          <li><span class="legend-badge">3</span><div><strong>Tài khoản cá nhân:</strong> Bấm vào chữ cái tên bạn ở góc phải để chọn <span class="ui-label">Change Password</span> (đổi mật khẩu có mã xác nhận gửi về email) hoặc <span class="ui-label">Sign Out</span> (đăng xuất).</div></li>
-          <li><span class="legend-badge">4</span><div><strong>Xuất báo cáo tháng:</strong> Bấm <span class="ui-label">Export Monthly Excel</span> để tải ngay file Excel báo cáo 4 trang (Tổng quan, Tiến độ từng lớp, Học sinh cần hỗ trợ, Học phí sắp hết hạn).</div></li>
-          <li><span class="legend-badge">5</span><div><strong>Việc cần ưu tiên hôm nay:</strong> Khung <span class="ui-label">Campus Priority Action Items</span> gom sẵn các đầu việc gấp — bấm thẳng vào từng ô để chuyển tới trang xử lý.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en"><strong>Quick Search Everywhere:</strong> Click <span class="ui-label">Search student, class, or staff...</span> to find any student, nickname, class code, or staff member. Click a result to jump straight there.</div>
+            <div class="lang-vi"><strong>Tìm kiếm nhanh mọi nơi:</strong> Bấm vào ô <span class="ui-label">Search student, class, or staff...</span> để gõ tên học viên, nickname, mã lớp hoặc tên giáo viên. Bấm vào kết quả để mở ngay hồ sơ.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en"><strong>Notification Bell:</strong> Shows pending items needing attention (staff approvals, open parent feedback, expiring tuition).</div>
+            <div class="lang-vi"><strong>Chuông thông báo việc tồn:</strong> Hiện số đầu việc đang chờ xử lý (tài khoản chờ duyệt, phản hồi phụ huynh, học phí sắp hết hạn).</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en"><strong>Account Menu:</strong> Click your initial at the top right to select <span class="ui-label">Change Password</span> (with 6-digit email verification code) or <span class="ui-label">Sign Out</span>.</div>
+            <div class="lang-vi"><strong>Tài khoản cá nhân:</strong> Bấm vào chữ cái tên bạn ở góc phải để chọn <span class="ui-label">Change Password</span> (đổi mật khẩu có mã xác nhận gửi về email) hoặc <span class="ui-label">Sign Out</span> (đăng xuất).</div>
+          </li>
+          <li>
+            <span class="legend-badge">4</span>
+            <div class="lang-en"><strong>Export Monthly Report:</strong> Click <span class="ui-label">Export Monthly Excel</span> to download a 4-sheet management Excel workbook (Summary, Class Progress, Academic Risk, Tuition Renewals).</div>
+            <div class="lang-vi"><strong>Xuất báo cáo tháng:</strong> Bấm <span class="ui-label">Export Monthly Excel</span> để tải ngay file Excel báo cáo 4 trang (Tổng quan, Tiến độ từng lớp, Học sinh cần hỗ trợ, Học phí sắp hết hạn).</div>
+          </li>
+          <li>
+            <span class="legend-badge">5</span>
+            <div class="lang-en"><strong>Today's Priority Queue:</strong> <span class="ui-label">Campus Priority Action Items</span> highlights urgent tasks — click any box to open that section immediately.</div>
+            <div class="lang-vi"><strong>Việc cần ưu tiên hôm nay:</strong> Khung <span class="ui-label">Campus Priority Action Items</span> gom sẵn các đầu việc gấp — bấm thẳng vào từng ô để chuyển tới trang xử lý.</div>
+          </li>
         </ul>
       </div>
 
       <!-- Shot 2: Student Records -->
       <div class="guide-block">
-        <h3>Bước 2: Quản lý học viên &amp; Thao tác hàng loạt — Student Records</h3>
-        <p class="sub">Dùng để nhập danh sách từ DotB, cập nhật học phí, phân công HRT/Giáo viên và chuyển lớp cho nhiều học viên cùng lúc.</p>
+        <h3>
+          <span class="lang-en">Step 2: Student Management &amp; Bulk Actions — Student Records</span>
+          <span class="lang-vi">Bước 2: Quản lý học viên &amp; Thao tác hàng loạt — Student Records</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Import DotB rosters, update tuition dates, assign HRTs and Teachers, and promote multiple students to a new class at once.</span>
+          <span class="lang-vi">Dùng để nhập danh sách từ DotB, cập nhật học phí, phân công HRT/Giáo viên và chuyển lớp cho nhiều học viên cùng lúc.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/02-students.png" alt="Màn hình Student Records" />
+          <img src="./guide-images/02-students.png" alt="Student Records screen" />
           <div class="red-box" style="left:20.4%; top:29.5%; width:76.3%; height:16.2%;"><span class="red-num">1</span></div>
           <div class="red-box" style="left:59.2%; top:60.0%; width:12.2%; height:4.2%;"><span class="red-num">2</span></div>
           <div class="red-box" style="left:71.4%; top:60.0%; width:9.2%; height:4.2%;"><span class="red-num">3</span></div>
@@ -407,41 +494,88 @@
           <div class="red-box" style="left:84.8%; top:76.2%; width:11.2%; height:4.5%;"><span class="red-num top-right">5</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div><strong>Bộ lọc thông minh:</strong> Lọc nhanh danh sách theo tên học viên, lớp học, cấp độ, giáo viên/HRT, trạng thái đánh giá tháng hoặc tình trạng học phí.</div></li>
-          <li><span class="legend-badge">2</span><div><strong>Lên khóa / Chuyển lớp hàng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Promote / Transfer Class</span> → chọn lớp mới. Hệ thống tự chuyển giáo viên/HRT theo lớp mới.</div></li>
-          <li><span class="legend-badge">3</span><div><strong>Cập nhật hạn học phí đồng loạt:</strong> Tích chọn học viên → bấm <span class="ui-label">Set Tuition Expiry</span> để chọn ngày hết hạn mới (tự động đồng bộ sang trang <span class="ui-label">Renewal &amp; Retention</span>).</div></li>
-          <li><span class="legend-badge">4</span><div><strong>Phân công HRT &amp; Giáo viên đồng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Assign HRT &amp; Teacher</span> để gán cùng lúc.</div></li>
-          <li><span class="legend-badge">5</span><div><strong>Thao tác từng học viên:</strong> Bấm <span class="ui-label">Profile</span> xem toàn bộ hồ sơ &amp; lịch sử, <span class="ui-label">Edit</span> sửa thông tin, hoặc <span class="ui-label">More ▾</span> để chuyển lớp / xóa học viên.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en"><strong>Smart Filters:</strong> Filter students by name, class, level, Teacher/HRT, evaluation status, or tuition expiry status.</div>
+            <div class="lang-vi"><strong>Bộ lọc thông minh:</strong> Lọc nhanh danh sách theo tên học viên, lớp học, cấp độ, giáo viên/HRT, trạng thái đánh giá tháng hoặc tình trạng học phí.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en"><strong>Bulk Class Promotion:</strong> Check multiple students → click <span class="ui-label">Promote / Transfer Class</span> → pick the new class. Default HRT and Teacher update automatically.</div>
+            <div class="lang-vi"><strong>Lên khóa / Chuyển lớp hàng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Promote / Transfer Class</span> → chọn lớp mới. Hệ thống tự chuyển giáo viên/HRT theo lớp mới.</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en"><strong>Bulk Tuition Expiry:</strong> Check students → click <span class="ui-label">Set Tuition Expiry</span> to set a new expiry date (automatically updates <span class="ui-label">Renewal &amp; Retention</span>).</div>
+            <div class="lang-vi"><strong>Cập nhật hạn học phí đồng loạt:</strong> Tích chọn học viên → bấm <span class="ui-label">Set Tuition Expiry</span> để chọn ngày hết hạn mới (tự động đồng bộ sang trang <span class="ui-label">Renewal &amp; Retention</span>).</div>
+          </li>
+          <li>
+            <span class="legend-badge">4</span>
+            <div class="lang-en"><strong>Bulk Assign Staff:</strong> Check multiple students → click <span class="ui-label">Assign HRT &amp; Teacher</span> to assign both in one step.</div>
+            <div class="lang-vi"><strong>Phân công HRT &amp; Giáo viên đồng loạt:</strong> Tích chọn nhiều học viên → bấm <span class="ui-label">Assign HRT &amp; Teacher</span> để gán cùng lúc.</div>
+          </li>
+          <li>
+            <span class="legend-badge">5</span>
+            <div class="lang-en"><strong>Individual Actions:</strong> Click <span class="ui-label">Profile</span> for full history, <span class="ui-label">Edit</span> to update details, or <span class="ui-label">More ▾</span> to transfer or delete a student.</div>
+            <div class="lang-vi"><strong>Thao tác từng học viên:</strong> Bấm <span class="ui-label">Profile</span> xem toàn bộ hồ sơ &amp; lịch sử, <span class="ui-label">Edit</span> sửa thông tin, hoặc <span class="ui-label">More ▾</span> để chuyển lớp / xóa học viên.</div>
+          </li>
         </ul>
         <div class="tip">
-          <strong>Mẹo nhập nhanh từ Excel:</strong> Ở góc trên bên phải trang <span class="ui-label">Student Records</span> có sẵn 2 nút: <span class="ui-label">Import DotB Sheet</span> (nhập danh sách học viên mới, tự động bỏ qua học viên đã có để không bị trùng) và <span class="ui-label">Import Tuition / Parent</span> (nhập hàng loạt ngày hết hạn học phí &amp; SĐT phụ huynh, có sẵn nút tải file mẫu).
+          <span class="lang-en"><strong>Excel Import Tip:</strong> At the top right of <span class="ui-label">Student Records</span>, use <span class="ui-label">Import DotB Sheet</span> to add new students (existing students are automatically skipped to prevent duplicates) and <span class="ui-label">Import Tuition / Parent</span> to update tuition dates and parent phone numbers in bulk (sample template included).</span>
+          <span class="lang-vi"><strong>Mẹo nhập nhanh từ Excel:</strong> Ở góc trên bên phải trang <span class="ui-label">Student Records</span> có sẵn 2 nút: <span class="ui-label">Import DotB Sheet</span> (nhập danh sách học viên mới, tự động bỏ qua học viên đã có để không bị trùng) và <span class="ui-label">Import Tuition / Parent</span> (nhập hàng loạt ngày hết hạn học phí &amp; SĐT phụ huynh, có sẵn nút tải file mẫu).</span>
         </div>
       </div>
 
       <!-- Shot 5 & 6: Branches & Classes -->
       <div class="guide-block">
-        <h3>Bước 3: Quản lý Nhân sự, Tải công việc &amp; Lớp học — Branches &amp; Classes</h3>
-        <p class="sub">Theo dõi từng giáo viên/HRT đang phụ trách bao nhiêu học viên, đổi mã lớp khi lên khóa mới và tải danh sách điểm danh.</p>
+        <h3>
+          <span class="lang-en">Step 3: Staff Directory, Workload &amp; Class Management — Branches &amp; Classes</span>
+          <span class="lang-vi">Bước 3: Quản lý Nhân sự, Tải công việc &amp; Lớp học — Branches &amp; Classes</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Track how many students each staff member handles, rename class codes when cohorts level up, and export attendance rosters.</span>
+          <span class="lang-vi">Theo dõi từng giáo viên/HRT đang phụ trách bao nhiêu học viên, đổi mã lớp khi lên khóa mới và tải danh sách điểm danh.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/05-branches-staff.png" alt="Danh bạ nhân sự Branches & Classes" />
+          <img src="./guide-images/05-branches-staff.png" alt="Staff Directory in Branches & Classes" />
           <div class="red-box" style="left:84.5%; top:10.3%; width:12.6%; height:4.2%;"><span class="red-num bottom-left">1</span></div>
           <div class="red-box" style="left:76.5%; top:16.2%; width:11.8%; height:13.0%;"><span class="red-num">2</span></div>
           <div class="red-box" style="left:88.6%; top:22.8%; width:7.2%; height:4.2%;"><span class="red-num top-right">3</span></div>
         </div>
         <ul class="legend" style="margin-bottom:16px;">
-          <li><span class="legend-badge">1</span><div><strong>Thêm nhân sự / giáo viên:</strong> Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm nhân sự mới vào danh bạ và chọn các lớp phụ trách.</div></li>
-          <li><span class="legend-badge">2</span><div><strong>Cột Workload:</strong> Hiển thị số lượng học viên đang phụ trách và tỷ lệ (%) đã chấm đánh giá trong tháng của từng người.</div></li>
-          <li><span class="legend-badge">3</span><div><strong>Sửa phân công lớp:</strong> Bấm <span class="ui-label">Edit</span> trên dòng nhân sự để thêm/bớt các lớp được giao.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en"><strong>Add Staff / Teacher:</strong> Click <span class="ui-label">+ Add Staff / Teacher</span> to add a new team member and assign their classes.</div>
+            <div class="lang-vi"><strong>Thêm nhân sự / giáo viên:</strong> Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm nhân sự mới vào danh bạ và chọn các lớp phụ trách.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en"><strong>Workload Column:</strong> Displays each staff member's active student count and monthly evaluation completion percentage.</div>
+            <div class="lang-vi"><strong>Cột Workload:</strong> Hiển thị số lượng học viên đang phụ trách và tỷ lệ (%) đã chấm đánh giá trong tháng của từng người.</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en"><strong>Edit Class Assignments:</strong> Click <span class="ui-label">Edit</span> on any staff row to add or remove assigned classes.</div>
+            <div class="lang-vi"><strong>Sửa phân công lớp:</strong> Bấm <span class="ui-label">Edit</span> trên dòng nhân sự để thêm/bớt các lớp được giao.</div>
+          </li>
         </ul>
 
         <div class="shot-frame">
-          <img src="./guide-images/06-branches-classes.png" alt="Danh sách lớp học và nút Roster" />
+          <img src="./guide-images/06-branches-classes.png" alt="Classes list and Roster button" />
           <div class="red-box" style="left:86.8%; top:11.3%; width:4.7%; height:4.0%;"><span class="red-num">1</span></div>
           <div class="red-box" style="left:91.6%; top:11.3%; width:4.5%; height:4.0%;"><span class="red-num top-right">2</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div><strong>Xuất danh sách điểm danh lớp:</strong> Bấm <span class="ui-label">Roster</span> cạnh tên bất kỳ lớp nào để tải ngay file Excel danh sách học viên của lớp đó.</div></li>
-          <li><span class="legend-badge">2</span><div><strong>Đổi mã lớp lên level mới:</strong> Bấm <span class="ui-label">Edit</span> tại dòng lớp → sửa mã lớp và cấp độ mới → lưu lại sẽ tự đổi đồng loạt cho toàn bộ học viên trong lớp.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en"><strong>Export Class Attendance Roster:</strong> Click <span class="ui-label">Roster</span> next to any class to immediately download its student roster as an Excel file.</div>
+            <div class="lang-vi"><strong>Xuất danh sách điểm danh lớp:</strong> Bấm <span class="ui-label">Roster</span> cạnh tên bất kỳ lớp nào để tải ngay file Excel danh sách học viên của lớp đó.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en"><strong>Rename Class for Level Up:</strong> Click <span class="ui-label">Edit</span> on a class row → update the class code and level → saving updates every student in that class automatically.</div>
+            <div class="lang-vi"><strong>Đổi mã lớp lên level mới:</strong> Bấm <span class="ui-label">Edit</span> tại dòng lớp → sửa mã lớp và cấp độ mới → lưu lại sẽ tự đổi đồng loạt cho toàn bộ học viên trong lớp.</div>
+          </li>
         </ul>
       </div>
     </section>
@@ -452,30 +586,43 @@
     <section id="panel-ht" class="role-panel">
       <div class="role-intro">
         <h2>Head Teacher &amp; SOO</h2>
-        <p>Điều phối đội ngũ giáo viên &amp; HRT, phân công lớp dạy, theo dõi chất lượng chấm đánh giá cuối tháng và hỗ trợ học viên cần can thiệp.</p>
+        <p>
+          <span class="lang-en">Coordinate teaching teams and HRTs, assign classes, monitor monthly evaluation quality, and guide academic interventions.</span>
+          <span class="lang-vi">Điều phối đội ngũ giáo viên &amp; HRT, phân công lớp dạy, theo dõi chất lượng chấm đánh giá cuối tháng và hỗ trợ học viên cần can thiệp.</span>
+        </p>
         <div class="feature-chips">
           <div class="feature-chip">
             <strong>Branches &amp; Classes</strong>
-            <span>Thêm/Sửa danh bạ giáo viên, phân công lớp, theo dõi cột Workload và xuất danh sách lớp (Roster).</span>
+            <span class="lang-en">Add/edit teachers, assign classes, review the Workload column, and download class rosters.</span>
+            <span class="lang-vi">Thêm/Sửa danh bạ giáo viên, phân công lớp, theo dõi cột Workload và xuất danh sách lớp (Roster).</span>
           </div>
           <div class="feature-chip">
             <strong>Competency Assessments</strong>
-            <span>Kiểm tra danh sách chưa chấm tháng này, chấm nhanh cả lớp hoặc bấm Edit sửa điểm khi cần.</span>
+            <span class="lang-en">Track pending monthly evaluations, score full classes in Class Batch Grid, or click Edit to correct entries.</span>
+            <span class="lang-vi">Kiểm tra danh sách chưa chấm tháng này, chấm nhanh cả lớp hoặc bấm Edit sửa điểm khi cần.</span>
           </div>
           <div class="feature-chip">
             <strong>Academic Interventions</strong>
-            <span>Mở và theo dõi kế hoạch hỗ trợ cho học viên có kỹ năng Below Level.</span>
+            <span class="lang-en">Create and track support plans for students rated Below Level.</span>
+            <span class="lang-vi">Mở và theo dõi kế hoạch hỗ trợ cho học viên có kỹ năng Below Level.</span>
           </div>
           <div class="feature-chip">
             <strong>Student Records &amp; HRT Tasks</strong>
-            <span>Xem hồ sơ toàn bộ học viên, cập nhật thông tin, tạo lịch nhắc việc giao cho HRT (riêng SOO được thêm học viên mới).</span>
+            <span class="lang-en">View all student profiles, update student info, and schedule reminder tasks for HRTs (SOO can also add new students).</span>
+            <span class="lang-vi">Xem hồ sơ toàn bộ học viên, cập nhật thông tin, tạo lịch nhắc việc giao cho HRT (riêng SOO được thêm học viên mới).</span>
           </div>
         </div>
       </div>
 
       <div class="guide-block">
-        <h3>1. Phân công lớp, xem tải công việc &amp; Xuất danh sách lớp — Branches &amp; Classes</h3>
-        <p class="sub">Dùng để phân bổ giáo viên đều giữa các lớp và tải danh sách điểm danh nhanh.</p>
+        <h3>
+          <span class="lang-en">1. Assign Classes, Track Workload &amp; Export Rosters — Branches &amp; Classes</span>
+          <span class="lang-vi">1. Phân công lớp, xem tải công việc &amp; Xuất danh sách lớp — Branches &amp; Classes</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Balance class assignments across teachers and download class lists in one click.</span>
+          <span class="lang-vi">Dùng để phân bổ giáo viên đều giữa các lớp và tải danh sách điểm danh nhanh.</span>
+        </p>
         <div class="shot-frame">
           <img src="./guide-images/05-branches-staff.png" alt="Staff Directory & Workload" />
           <div class="red-box" style="left:84.5%; top:10.3%; width:12.6%; height:4.2%;"><span class="red-num bottom-left">1</span></div>
@@ -483,15 +630,33 @@
           <div class="red-box" style="left:88.6%; top:22.8%; width:7.2%; height:4.2%;"><span class="red-num top-right">3</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div>Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm giáo viên hoặc nhân sự mới vào danh bạ trung tâm.</div></li>
-          <li><span class="legend-badge">2</span><div>Xem cột <span class="ui-label">Workload</span> để biết từng giáo viên / HRT đang phụ trách bao nhiêu học viên và tiến độ đánh giá tháng (%).</div></li>
-          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Edit</span> để gán hoặc điều chỉnh danh sách lớp phụ trách cho từng nhân sự.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en">Click <span class="ui-label">+ Add Staff / Teacher</span> to add a new teacher or staff member to the directory.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">+ Add Staff / Teacher</span> để thêm giáo viên hoặc nhân sự mới vào danh bạ trung tâm.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en">Check the <span class="ui-label">Workload</span> column to see student counts and monthly evaluation progress (%) for each person.</div>
+            <div class="lang-vi">Xem cột <span class="ui-label">Workload</span> để biết từng giáo viên / HRT đang phụ trách bao nhiêu học viên và tiến độ đánh giá tháng (%).</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en">Click <span class="ui-label">Edit</span> to assign or update classes for each staff member.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">Edit</span> để gán hoặc điều chỉnh danh sách lớp phụ trách cho từng nhân sự.</div>
+          </li>
         </ul>
       </div>
 
       <div class="guide-block">
-        <h3>2. Kiểm soát tiến độ đánh giá &amp; Chấm nhanh cả lớp — Competency Assessments</h3>
-        <p class="sub">Vào mục <span class="ui-label">Competency Assessments</span> trên thanh menu bên trái để xem số học viên đã chấm / chưa chấm và hỗ trợ giáo viên chấm nhanh.</p>
+        <h3>
+          <span class="lang-en">2. Monitor Evaluations &amp; Batch-Score Classes — Competency Assessments</span>
+          <span class="lang-vi">2. Kiểm soát tiến độ đánh giá &amp; Chấm nhanh cả lớp — Competency Assessments</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Open <span class="ui-label">Competency Assessments</span> in the left menu to track completed vs. pending students and score entire classes quickly.</span>
+          <span class="lang-vi">Vào mục <span class="ui-label">Competency Assessments</span> trên thanh menu bên trái để xem số học viên đã chấm / chưa chấm và hỗ trợ giáo viên chấm nhanh.</span>
+        </p>
         <div class="shot-frame">
           <img src="./guide-images/04-assessments-batch.png" alt="Competency Assessments Class Batch Grid" />
           <div class="red-box" style="left:50.3%; top:24.4%; width:10.3%; height:4.0%;"><span class="red-num">1</span></div>
@@ -500,10 +665,26 @@
           <div class="red-box" style="left:86.0%; top:52.2%; width:9.9%; height:4.8%;"><span class="red-num top-right">4</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div>Bấm chọn <span class="ui-label">Class Batch Grid</span> để chấm nhanh toàn bộ học viên trong 1 lớp trên cùng 1 bảng (hoặc bấm <span class="ui-label">Completed Assessments</span> để xem và bấm <span class="ui-label">Edit</span> sửa bản đánh giá nhập nhầm).</div></li>
-          <li><span class="legend-badge">2</span><div>Chọn lớp muốn đánh giá tại ô <span class="ui-label">SELECT CLASS</span>.</div></li>
-          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Set All On Track</span> để điền nhanh mức chuẩn cho cả lớp, sau đó chỉ chỉnh lại các bé nổi trội hoặc cần kèm thêm.</div></li>
-          <li><span class="legend-badge">4</span><div>Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ các học viên đã tích chọn.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en">Click <span class="ui-label">Class Batch Grid</span> to score every student in a class on one table (or open <span class="ui-label">Completed Assessments</span> and click <span class="ui-label">Edit</span> to update any existing entry).</div>
+            <div class="lang-vi">Bấm chọn <span class="ui-label">Class Batch Grid</span> để chấm nhanh toàn bộ học viên trong 1 lớp trên cùng 1 bảng (hoặc bấm <span class="ui-label">Completed Assessments</span> để xem và bấm <span class="ui-label">Edit</span> sửa bản đánh giá nhập nhầm).</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en">Choose the class to evaluate in <span class="ui-label">SELECT CLASS</span>.</div>
+            <div class="lang-vi">Chọn lớp muốn đánh giá tại ô <span class="ui-label">SELECT CLASS</span>.</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en">Click <span class="ui-label">Set All On Track</span> to pre-fill standard ratings for the whole class, then adjust only standout or at-risk students.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">Set All On Track</span> để điền nhanh mức chuẩn cho cả lớp, sau đó chỉ chỉnh lại các bé nổi trội hoặc cần kèm thêm.</div>
+          </li>
+          <li>
+            <span class="legend-badge">4</span>
+            <div class="lang-en">Click <span class="ui-label">Save Selected</span> to submit all checked rows at once.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ các học viên đã tích chọn.</div>
+          </li>
         </ul>
       </div>
     </section>
@@ -514,56 +695,99 @@
     <section id="panel-hrt" class="role-panel">
       <div class="role-intro">
         <h2>HRT &amp; EC</h2>
-        <p>Chăm sóc phụ huynh hàng ngày, theo dõi tiến bộ học tập của bé, gửi phiếu nhận xét qua Zalo/PDF và nhắc tái tục học phí đúng hạn.</p>
+        <p>
+          <span class="lang-en">Care for parents daily, monitor student progress, share Zalo/PDF reports, and follow up on upcoming tuition renewals.</span>
+          <span class="lang-vi">Chăm sóc phụ huynh hàng ngày, theo dõi tiến bộ học tập của bé, gửi phiếu nhận xét qua Zalo/PDF và nhắc tái tục học phí đúng hạn.</span>
+        </p>
         <div class="feature-chips">
           <div class="feature-chip">
             <strong>Academic Overview</strong>
-            <span>Xem ngay khung việc cần làm hôm nay (My Action Items Today) đã lọc sẵn đúng học viên của bạn.</span>
+            <span class="lang-en">Check My Action Items Today — automatically filtered to your assigned students and tasks.</span>
+            <span class="lang-vi">Xem ngay khung việc cần làm hôm nay (My Action Items Today) đã lọc sẵn đúng học viên của bạn.</span>
           </div>
           <div class="feature-chip">
             <strong>Student Records &amp; Profile</strong>
-            <span>Thêm học viên mới, cập nhật SĐT phụ huynh &amp; hạn học phí, ghi lịch sử chăm sóc 1 chạm và xuất phiếu nhận xét.</span>
+            <span class="lang-en">Add new students, update parent contacts and tuition expiry, log 1-click care calls, and export parent reports.</span>
+            <span class="lang-vi">Thêm học viên mới, cập nhật SĐT phụ huynh &amp; hạn học phí, ghi lịch sử chăm sóc 1 chạm và xuất phiếu nhận xét.</span>
           </div>
           <div class="feature-chip">
             <strong>Parent Feedback &amp; HRT Tasks</strong>
-            <span>Ghi nhận phản hồi phụ huynh, chọn người phụ trách xử lý và hoàn thành các đầu việc chăm sóc được giao.</span>
+            <span class="lang-en">Log parent inquiries, assign responsible staff, and complete assigned care tasks on time.</span>
+            <span class="lang-vi">Ghi nhận phản hồi phụ huynh, chọn người phụ trách xử lý và hoàn thành các đầu việc chăm sóc được giao.</span>
           </div>
           <div class="feature-chip">
             <strong>Renewal &amp; Retention</strong>
-            <span>Theo dõi học viên sắp hết hạn học phí, bấm nhanh + Zalo hoặc cập nhật ngày đóng phí mới.</span>
+            <span class="lang-en">Track expiring tuition, click + Zalo to log outreach instantly, or update new payment expiry dates.</span>
+            <span class="lang-vi">Theo dõi học viên sắp hết hạn học phí, bấm nhanh + Zalo hoặc cập nhật ngày đóng phí mới.</span>
           </div>
         </div>
       </div>
 
       <div class="guide-block">
-        <h3>1. Mở Hồ sơ học viên — Gửi nhận xét Zalo/PDF &amp; Ghi chăm sóc 1 chạm</h3>
-        <p class="sub">Bấm nút <span class="ui-label">Profile</span> trên dòng học viên (hoặc tìm tên bé ở ô tìm kiếm phía trên cùng) để mở cửa sổ này.</p>
+        <h3>
+          <span class="lang-en">1. Student Profile — Share Zalo/PDF Reports &amp; 1-Click Quick Care Log</span>
+          <span class="lang-vi">1. Mở Hồ sơ học viên — Gửi nhận xét Zalo/PDF &amp; Ghi chăm sóc 1 chạm</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Click <span class="ui-label">Profile</span> on any student row (or search their name in the top bar) to open this window.</span>
+          <span class="lang-vi">Bấm nút <span class="ui-label">Profile</span> trên dòng học viên (hoặc tìm tên bé ở ô tìm kiếm phía trên cùng) để mở cửa sổ này.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/03-student-profile.png" alt="Hồ sơ học viên Student Profile" />
+          <img src="./guide-images/03-student-profile.png" alt="Student Profile view" />
           <div class="red-box" style="left:47.7%; top:8.1%; width:11.5%; height:4.2%;"><span class="red-num">1</span></div>
           <div class="red-box" style="left:59.2%; top:8.1%; width:9.6%; height:4.2%;"><span class="red-num top-right">2</span></div>
           <div class="red-box" style="left:47.7%; top:12.6%; width:16.5%; height:4.2%;"><span class="red-num bottom-left">3</span></div>
           <div class="red-box" style="left:19.2%; top:30.6%; width:55.8%; height:4.2%;"><span class="red-num">4</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div><strong>Gửi nhanh qua Zalo:</strong> Bấm <span class="ui-label">Copy Parent Summary</span> → hệ thống tự soạn sẵn tóm tắt điểm đánh giá &amp; nhận xét của bé → bạn chỉ cần dán gửi ngay vào Zalo phụ huynh.</div></li>
-          <li><span class="legend-badge">2</span><div><strong>In hoặc tải Phiếu nhận xét PDF:</strong> Bấm <span class="ui-label">Print / PDF Report</span> để xuất phiếu báo cáo học tập chuẩn KAPLA (tự động kèm bảng tiến bộ nhiều tháng khi bé có từ 2 đợt đánh giá trở lên).</div></li>
-          <li><span class="legend-badge">3</span><div><strong>Tạo nhanh đánh giá / ghi cuộc gọi:</strong> Bấm <span class="ui-label">+ Assessment</span> hoặc <span class="ui-label">+ Log Call</span> ngay trong hồ sơ mà không cần thoát ra ngoài.</div></li>
-          <li><span class="legend-badge">4</span><div><strong>Ghi chăm sóc 1 chạm (Quick Care Log):</strong> Bấm trực tiếp các nút như <span class="ui-label">+ Called – Confirmed Renewal</span>, <span class="ui-label">+ Sent Zalo Reminder</span>, <span class="ui-label">+ No Answer – Retry Tomorrow</span>… để lưu ngay vào lịch sử chăm sóc mà không cần gõ tay.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en"><strong>Copy for Zalo:</strong> Click <span class="ui-label">Copy Parent Summary</span> to copy a clean formatted summary of the student's skills and teacher notes, ready to paste into Zalo.</div>
+            <div class="lang-vi"><strong>Gửi nhanh qua Zalo:</strong> Bấm <span class="ui-label">Copy Parent Summary</span> → hệ thống tự soạn sẵn tóm tắt điểm đánh giá &amp; nhận xét của bé → bạn chỉ cần dán gửi ngay vào Zalo phụ huynh.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en"><strong>Print / PDF Report Card:</strong> Click <span class="ui-label">Print / PDF Report</span> for an official KAPLA progress report (includes a multi-month progress trend table automatically).</div>
+            <div class="lang-vi"><strong>In hoặc tải Phiếu nhận xét PDF:</strong> Bấm <span class="ui-label">Print / PDF Report</span> để xuất phiếu báo cáo học tập chuẩn KAPLA (tự động kèm bảng tiến bộ nhiều tháng khi bé có từ 2 đợt đánh giá trở lên).</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en"><strong>Quick Actions:</strong> Click <span class="ui-label">+ Assessment</span> or <span class="ui-label">+ Log Call</span> directly inside the profile.</div>
+            <div class="lang-vi"><strong>Tạo nhanh đánh giá / ghi cuộc gọi:</strong> Bấm <span class="ui-label">+ Assessment</span> hoặc <span class="ui-label">+ Log Call</span> ngay trong hồ sơ mà không cần thoát ra ngoài.</div>
+          </li>
+          <li>
+            <span class="legend-badge">4</span>
+            <div class="lang-en"><strong>1-Click Quick Care Log:</strong> Click presets such as <span class="ui-label">+ Called – Confirmed Renewal</span>, <span class="ui-label">+ Sent Zalo Reminder</span>, or <span class="ui-label">+ No Answer – Retry Tomorrow</span> to log parent contact without typing.</div>
+            <div class="lang-vi"><strong>Ghi chăm sóc 1 chạm:</strong> Bấm trực tiếp các nút như <span class="ui-label">+ Called – Confirmed Renewal</span>, <span class="ui-label">+ Sent Zalo Reminder</span>, <span class="ui-label">+ No Answer – Retry Tomorrow</span>… để lưu ngay vào lịch sử chăm sóc mà không cần gõ tay.</div>
+          </li>
         </ul>
       </div>
 
       <div class="guide-block">
-        <h3>2. Kiểm tra đầu việc mỗi sáng — Academic Overview</h3>
-        <p class="sub">Mỗi sáng mở trang <span class="ui-label">Academic Overview</span> là thấy ngay tất cả việc cần ưu tiên của riêng mình.</p>
+        <h3>
+          <span class="lang-en">2. Morning Priority Check — Academic Overview</span>
+          <span class="lang-vi">2. Kiểm tra đầu việc mỗi sáng — Academic Overview</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Start every morning on <span class="ui-label">Academic Overview</span> to see all tasks assigned to you in one glance.</span>
+          <span class="lang-vi">Mỗi sáng mở trang <span class="ui-label">Academic Overview</span> là thấy ngay tất cả việc cần ưu tiên của riêng mình.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/01-overview.png" alt="Việc cần làm trên Academic Overview" />
+          <img src="./guide-images/01-overview.png" alt="Academic Overview Action Items" />
           <div class="red-box" style="left:49.5%; top:1.1%; width:20.6%; height:4.3%;"><span class="red-num bottom-left">1</span></div>
           <div class="red-box" style="left:20.4%; top:31.8%; width:76.3%; height:19.8%;"><span class="red-num">2</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div>Dùng ô <span class="ui-label">Search student, class, or staff...</span> bất cứ lúc nào phụ huynh gọi tới để mở hồ sơ bé trong 2 giây.</div></li>
-          <li><span class="legend-badge">2</span><div>Xem ngay 4 ô ưu tiên: <strong>Pending Evaluations</strong> (chưa đánh giá), <strong>Assigned Feedback</strong> (phản hồi được giao), <strong>Open Interventions</strong> (can thiệp đang mở), và <strong>Expiring Tuition</strong> (học phí sắp hết hạn trong 30 ngày).</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en">Use <span class="ui-label">Search student, class, or staff...</span> anytime a parent calls to open their child's full profile in 2 seconds.</div>
+            <div class="lang-vi">Dùng ô <span class="ui-label">Search student, class, or staff...</span> bất cứ lúc nào phụ huynh gọi tới để mở hồ sơ bé trong 2 giây.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en">Review your 4 priority counters: <strong>Pending Evaluations</strong>, <strong>Assigned Feedback</strong>, <strong>Open Interventions</strong>, and <strong>Expiring Tuition (≤30d)</strong>.</div>
+            <div class="lang-vi">Xem ngay 4 ô ưu tiên: <strong>Pending Evaluations</strong> (chưa đánh giá), <strong>Assigned Feedback</strong> (phản hồi được giao), <strong>Open Interventions</strong> (can thiệp đang mở), và <strong>Expiring Tuition</strong> (học phí sắp hết hạn trong 30 ngày).</div>
+          </li>
         </ul>
       </div>
     </section>
@@ -574,50 +798,88 @@
     <section id="panel-teacher" class="role-panel">
       <div class="role-intro">
         <h2>Main Teacher &amp; Supplementary Teacher</h2>
-        <p>Tài khoản giáo viên được lọc gọn gàng, chỉ hiển thị đúng các lớp và học viên mình trực tiếp giảng dạy để thao tác nhanh nhất.</p>
+        <p>
+          <span class="lang-en">Teacher accounts display only your assigned classes and students so you can complete monthly evaluations quickly and accurately.</span>
+          <span class="lang-vi">Tài khoản giáo viên được lọc gọn gàng, chỉ hiển thị đúng các lớp và học viên mình trực tiếp giảng dạy để thao tác nhanh nhất.</span>
+        </p>
         <div class="feature-chips">
           <div class="feature-chip">
             <strong>Competency Assessments</strong>
-            <span>Chấm đánh giá cuối tháng cực nhanh cho cả lớp trên 1 bảng (Class Batch Grid) hoặc chấm từng học viên, và bấm Edit nếu cần sửa lại.</span>
+            <span class="lang-en">Score an entire class on one screen using Class Batch Grid, or evaluate students individually, and click Edit anytime to revise.</span>
+            <span class="lang-vi">Chấm đánh giá cuối tháng cực nhanh cho cả lớp trên 1 bảng (Class Batch Grid) hoặc chấm từng học viên, và bấm Edit nếu cần sửa lại.</span>
           </div>
           <div class="feature-chip">
-            <strong>Student Records (Chỉ xem lớp dạy)</strong>
-            <span>Xem danh sách học viên lớp mình dạy và mở hồ sơ để xem lịch sử học tập của từng bé.</span>
+            <strong>Student Records</strong>
+            <span class="lang-en">View students in your assigned classes and open their Profile to review learning history.</span>
+            <span class="lang-vi">Xem danh sách học viên lớp mình dạy và mở hồ sơ để xem lịch sử học tập của từng bé.</span>
           </div>
           <div class="feature-chip">
             <strong>Branches &amp; Classes</strong>
-            <span>Bấm nút Roster cạnh tên lớp mình dạy để tải file Excel danh sách điểm danh.</span>
+            <span class="lang-en">Click Roster next to your class to download an Excel attendance sheet.</span>
+            <span class="lang-vi">Bấm nút Roster cạnh tên lớp mình dạy để tải file Excel danh sách điểm danh.</span>
           </div>
         </div>
       </div>
 
       <div class="guide-block">
-        <h3>1. Cách chấm Đánh giá cuối tháng nhanh nhất — Competency Assessments</h3>
-        <p class="sub">Bạn có 2 lựa chọn: chấm nhanh cả lớp trên 1 bảng (<span class="ui-label">Class Batch Grid</span>) hoặc bấm <span class="ui-label">+ Add Assessment</span> để chấm chi tiết từng bé.</p>
+        <h3>
+          <span class="lang-en">1. Fastest Monthly Evaluation — Competency Assessments</span>
+          <span class="lang-vi">1. Cách chấm Đánh giá cuối tháng nhanh nhất — Competency Assessments</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Choose between fast whole-class scoring (<span class="ui-label">Class Batch Grid</span>) or detailed individual scoring (<span class="ui-label">+ Add Assessment</span>).</span>
+          <span class="lang-vi">Bạn có 2 lựa chọn: chấm nhanh cả lớp trên 1 bảng (<span class="ui-label">Class Batch Grid</span>) hoặc bấm <span class="ui-label">+ Add Assessment</span> để chấm chi tiết từng bé.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/04-assessments-batch.png" alt="Chấm nhanh cả lớp trên Class Batch Grid" />
+          <img src="./guide-images/04-assessments-batch.png" alt="Class Batch Grid scoring" />
           <div class="red-box" style="left:50.3%; top:24.4%; width:10.3%; height:4.0%;"><span class="red-num">1</span></div>
           <div class="red-box" style="left:20.6%; top:50.0%; width:19.5%; height:7.0%;"><span class="red-num">2</span></div>
           <div class="red-box" style="left:77.2%; top:52.2%; width:8.9%; height:4.8%;"><span class="red-num">3</span></div>
           <div class="red-box" style="left:86.0%; top:52.2%; width:9.9%; height:4.8%;"><span class="red-num top-right">4</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div>Vào mục <span class="ui-label">Competency Assessments</span> → bấm thẻ <span class="ui-label">Class Batch Grid</span>.</div></li>
-          <li><span class="legend-badge">2</span><div>Chọn lớp của bạn tại ô <span class="ui-label">SELECT CLASS</span> — toàn bộ học viên lớp đó sẽ hiện ra ngay bên dưới.</div></li>
-          <li><span class="legend-badge">3</span><div>Bấm <span class="ui-label">Set All On Track</span> để điền sẵn mức chuẩn cho cả lớp, rồi chỉ cần chọn lại các bé <span class="ui-label">Above Level</span> hoặc <span class="ui-label">Below Level</span> và gõ nhận xét ngắn nếu cần.</div></li>
-          <li><span class="legend-badge">4</span><div>Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ cả lớp trong 1 lần bấm. Nếu lỡ bấm nhầm điểm, chuyển sang thẻ <span class="ui-label">Completed Assessments</span> và bấm nút <span class="ui-label">Edit</span> để sửa lại.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en">Open <span class="ui-label">Competency Assessments</span> → click the <span class="ui-label">Class Batch Grid</span> tab.</div>
+            <div class="lang-vi">Vào mục <span class="ui-label">Competency Assessments</span> → bấm thẻ <span class="ui-label">Class Batch Grid</span>.</div>
+          </li>
+          <li>
+            <span class="legend-badge">2</span>
+            <div class="lang-en">Pick your class under <span class="ui-label">SELECT CLASS</span> — every student in that class appears below.</div>
+            <div class="lang-vi">Chọn lớp của bạn tại ô <span class="ui-label">SELECT CLASS</span> — toàn bộ học viên lớp đó sẽ hiện ra ngay bên dưới.</div>
+          </li>
+          <li>
+            <span class="legend-badge">3</span>
+            <div class="lang-en">Click <span class="ui-label">Set All On Track</span> to pre-fill standard ratings, then adjust only <span class="ui-label">Above Level</span> or <span class="ui-label">Below Level</span> students and add short notes.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">Set All On Track</span> để điền sẵn mức chuẩn cho cả lớp, rồi chỉ cần chọn lại các bé <span class="ui-label">Above Level</span> hoặc <span class="ui-label">Below Level</span> và gõ nhận xét ngắn nếu cần.</div>
+          </li>
+          <li>
+            <span class="legend-badge">4</span>
+            <div class="lang-en">Click <span class="ui-label">Save Selected</span> to save the entire class in one click. To fix a mistake later, open <span class="ui-label">Completed Assessments</span> and click <span class="ui-label">Edit</span>.</div>
+            <div class="lang-vi">Bấm <span class="ui-label">Save Selected</span> để lưu toàn bộ cả lớp trong 1 lần bấm. Nếu lỡ bấm nhầm điểm, chuyển sang thẻ <span class="ui-label">Completed Assessments</span> và bấm nút <span class="ui-label">Edit</span> để sửa lại.</div>
+          </li>
         </ul>
       </div>
 
       <div class="guide-block">
-        <h3>2. Tải danh sách điểm danh lớp học — Branches &amp; Classes</h3>
-        <p class="sub">Cần danh sách học viên để in điểm danh hoặc ghi chú trên lớp, chỉ cần 1 lần bấm.</p>
+        <h3>
+          <span class="lang-en">2. Download Class Attendance Sheet — Branches &amp; Classes</span>
+          <span class="lang-vi">2. Tải danh sách điểm danh lớp học — Branches &amp; Classes</span>
+        </h3>
+        <p class="sub">
+          <span class="lang-en">Need a printable student list for classroom attendance? Download it in one click.</span>
+          <span class="lang-vi">Cần danh sách học viên để in điểm danh hoặc ghi chú trên lớp, chỉ cần 1 lần bấm.</span>
+        </p>
         <div class="shot-frame">
-          <img src="./guide-images/06-branches-classes.png" alt="Xuất danh sách lớp Roster" />
+          <img src="./guide-images/06-branches-classes.png" alt="Export class Roster button" />
           <div class="red-box" style="left:86.8%; top:11.3%; width:4.7%; height:4.0%;"><span class="red-num">1</span></div>
         </div>
         <ul class="legend">
-          <li><span class="legend-badge">1</span><div>Vào <span class="ui-label">Branches &amp; Classes</span> → kéo xuống phần danh sách lớp → bấm nút <span class="ui-label">Roster</span> cạnh lớp bạn dạy để tải file Excel danh sách đầy đủ tên, nickname, ngày sinh và SĐT phụ huynh.</div></li>
+          <li>
+            <span class="legend-badge">1</span>
+            <div class="lang-en">Open <span class="ui-label">Branches &amp; Classes</span> → scroll to the class list → click <span class="ui-label">Roster</span> next to your class to download an Excel sheet with names, nicknames, birthdates, and parent contacts.</div>
+            <div class="lang-vi">Vào <span class="ui-label">Branches &amp; Classes</span> → kéo xuống phần danh sách lớp → bấm nút <span class="ui-label">Roster</span> cạnh lớp bạn dạy để tải file Excel danh sách đầy đủ tên, nickname, ngày sinh và SĐT phụ huynh.</div>
+          </li>
         </ul>
       </div>
     </section>
@@ -625,60 +887,105 @@
     <!-- =================================================================== -->
     <!-- SMART FEATURES & POWER TIPS -->
     <!-- =================================================================== -->
-    <h2 class="divider-title">Tính năng thông minh &amp; Mẹo giúp làm việc nhanh gấp 3 lần</h2>
+    <h2 class="divider-title">
+      <span class="lang-en">Smart Features &amp; Time-Saving Tips</span>
+      <span class="lang-vi">Tính năng thông minh &amp; Mẹo giúp làm việc nhanh gấp 3 lần</span>
+    </h2>
 
     <details open>
-      <summary>1. Chấm đánh giá cả lớp trong 1 phút mà không cần bấm từng học viên</summary>
-      <p>Thay vì mở từng hồ sơ cuối tháng, vào <span class="ui-label">Competency Assessments</span> → chọn thẻ <span class="ui-label">Class Batch Grid</span> → chọn lớp → bấm <span class="ui-label">Set All On Track</span> để điền nhanh mức chuẩn cho toàn bộ học viên. Bạn chỉ cần chỉnh lại vài bé nổi trội hoặc cần kèm thêm rồi bấm <span class="ui-label">Save Selected</span> là xong cả lớp. Lỡ bấm nhầm vẫn bấm <span class="ui-label">Edit</span> sửa lại được ngay.</p>
+      <summary>
+        <span class="lang-en">1. Score an entire class in under 1 minute without opening individual forms</span>
+        <span class="lang-vi">1. Chấm đánh giá cả lớp trong 1 phút mà không cần bấm từng học viên</span>
+      </summary>
+      <p class="lang-en">In <span class="ui-label">Competency Assessments</span>, switch to <span class="ui-label">Class Batch Grid</span>, select a class, and click <span class="ui-label">Set All On Track</span>. Adjust only standout or at-risk students and click <span class="ui-label">Save Selected</span>. If you ever spot a typo later, click <span class="ui-label">Edit</span> directly on that assessment row.</p>
+      <p class="lang-vi">Thay vì mở từng hồ sơ cuối tháng, vào <span class="ui-label">Competency Assessments</span> → chọn thẻ <span class="ui-label">Class Batch Grid</span> → chọn lớp → bấm <span class="ui-label">Set All On Track</span> để điền nhanh mức chuẩn cho toàn bộ học viên. Bạn chỉ cần chỉnh lại vài bé nổi trội hoặc cần kèm thêm rồi bấm <span class="ui-label">Save Selected</span> là xong cả lớp. Lỡ bấm nhầm vẫn bấm <span class="ui-label">Edit</span> sửa lại được ngay.</p>
     </details>
 
     <details>
-      <summary>2. Tự động chống trùng học viên khi nhập file DotB hàng tháng</summary>
-      <p>Khi bấm <span class="ui-label">Import DotB Sheet</span>, hệ thống tự động đối chiếu danh sách mới với dữ liệu đang có. Những học viên đã tồn tại sẽ được tự động bỏ qua để giữ nguyên toàn bộ lịch sử đánh giá và học phí cũ, chỉ thêm đúng những học viên mới và tự cấp mã nối tiếp không bị trùng.</p>
+      <summary>
+        <span class="lang-en">2. Automatic duplicate protection when importing monthly DotB spreadsheets</span>
+        <span class="lang-vi">2. Tự động chống trùng học viên khi nhập file DotB hàng tháng</span>
+      </summary>
+      <p class="lang-en">When using <span class="ui-label">Import DotB Sheet</span>, the system automatically checks every row against existing students. Already-enrolled students are skipped safely so their assessment and tuition history stay intact, while new students receive fresh sequential student codes.</p>
+      <p class="lang-vi">Khi bấm <span class="ui-label">Import DotB Sheet</span>, hệ thống tự động đối chiếu danh sách mới với dữ liệu đang có. Những học viên đã tồn tại sẽ được tự động bỏ qua để giữ nguyên toàn bộ lịch sử đánh giá và học phí cũ, chỉ thêm đúng những học viên mới và tự cấp mã nối tiếp không bị trùng.</p>
     </details>
 
     <details>
-      <summary>3. Đổi mã lớp 1 lần khi lên khóa — Toàn bộ học viên tự cập nhật theo</summary>
-      <p>Khi cả lớp lên cấp độ mới, bạn không cần sửa tay từng bé. Chỉ cần vào <span class="ui-label">Branches &amp; Classes</span> → bấm <span class="ui-label">Edit</span> tại dòng lớp đó và đổi sang mã lớp / cấp độ mới — toàn bộ học viên trong lớp sẽ tự động cập nhật đồng bộ. Tương tự, khi cập nhật ngày hết hạn học phí ở <span class="ui-label">Student Records</span> (hoặc nhập bằng <span class="ui-label">Import Tuition / Parent</span>), trang <span class="ui-label">Renewal &amp; Retention</span> cũng tự đồng bộ theo ngay lập tức.</p>
+      <summary>
+        <span class="lang-en">3. Rename a class once when leveling up — every student updates automatically</span>
+        <span class="lang-vi">3. Đổi mã lớp 1 lần khi lên khóa — Toàn bộ học viên tự cập nhật theo</span>
+      </summary>
+      <p class="lang-en">When a cohort advances to the next level, simply click <span class="ui-label">Edit</span> on that class in <span class="ui-label">Branches &amp; Classes</span> and update the class code and level — all students in that class update together. Likewise, updating tuition expiry dates in <span class="ui-label">Student Records</span> (or via <span class="ui-label">Import Tuition / Parent</span>) automatically updates <span class="ui-label">Renewal &amp; Retention</span>.</p>
+      <p class="lang-vi">Khi cả lớp lên cấp độ mới, bạn không cần sửa tay từng bé. Chỉ cần vào <span class="ui-label">Branches &amp; Classes</span> → bấm <span class="ui-label">Edit</span> tại dòng lớp đó và đổi sang mã lớp / cấp độ mới — toàn bộ học viên trong lớp sẽ tự động cập nhật đồng bộ. Tương tự, khi cập nhật ngày hết hạn học phí ở <span class="ui-label">Student Records</span> (hoặc nhập bằng <span class="ui-label">Import Tuition / Parent</span>), trang <span class="ui-label">Renewal &amp; Retention</span> cũng tự đồng bộ theo ngay lập tức.</p>
     </details>
 
     <details>
-      <summary>4. Gửi nhận xét Zalo trong 5 giây &amp; Bảng tiến bộ nhiều tháng giúp tăng tỷ lệ tái tục</summary>
-      <p>Trong hồ sơ mỗi học viên (<span class="ui-label">Profile</span>), bấm <span class="ui-label">Copy Parent Summary</span> để sao chép sẵn đoạn tóm tắt điểm 4 kỹ năng + nhận xét giáo viên và dán gửi ngay qua Zalo phụ huynh. Khi tư vấn tái tục, bấm <span class="ui-label">Print / PDF Report</span> để xuất phiếu báo cáo có sẵn bảng so sánh sự tiến bộ của bé qua 3–6 tháng gần nhất.</p>
+      <summary>
+        <span class="lang-en">4. 5-second Zalo parent summaries &amp; multi-month progress trend on PDF reports</span>
+        <span class="lang-vi">4. Gửi nhận xét Zalo trong 5 giây &amp; Bảng tiến bộ nhiều tháng giúp tăng tỷ lệ tái tục</span>
+      </summary>
+      <p class="lang-en">Inside any student's <span class="ui-label">Profile</span>, click <span class="ui-label">Copy Parent Summary</span> to paste a ready-to-send update into Zalo. During tuition renewal consultations, click <span class="ui-label">Print / PDF Report</span> to show parents a clear 3-to-6-month skill progression table.</p>
+      <p class="lang-vi">Trong hồ sơ mỗi học viên (<span class="ui-label">Profile</span>), bấm <span class="ui-label">Copy Parent Summary</span> để sao chép sẵn đoạn tóm tắt điểm 4 kỹ năng + nhận xét giáo viên và dán gửi ngay qua Zalo phụ huynh. Khi tư vấn tái tục, bấm <span class="ui-label">Print / PDF Report</span> để xuất phiếu báo cáo có sẵn bảng so sánh sự tiến bộ của bé qua 3–6 tháng gần nhất.</p>
     </details>
 
     <details>
-      <summary>5. Đang đứng ở bất kỳ trang nào vẫn mở được Hồ sơ học viên trong 2 giây</summary>
-      <p>Khi phụ huynh gọi điện bất ngờ, bạn không cần quay lại trang <span class="ui-label">Student Records</span>. Chỉ cần gõ thẳng tên bé, nickname hoặc mã lớp vào ô <span class="ui-label">Search student, class, or staff...</span> ở thanh phía trên cùng là mở ngay hồ sơ hoặc lọc thẳng đúng lớp đó.</p>
+      <summary>
+        <span class="lang-en">5. Open any student's profile in 2 seconds from anywhere in the portal</span>
+        <span class="lang-vi">5. Đang đứng ở bất kỳ trang nào vẫn mở được Hồ sơ học viên trong 2 giây</span>
+      </summary>
+      <p class="lang-en">When a parent calls unexpectedly, you don't need to leave your current page. Type the student's name, nickname, or class code into <span class="ui-label">Search student, class, or staff...</span> at the top to open their full profile or filter that class immediately.</p>
+      <p class="lang-vi">Khi phụ huynh gọi điện bất ngờ, bạn không cần quay lại trang <span class="ui-label">Student Records</span>. Chỉ cần gõ thẳng tên bé, nickname hoặc mã lớp vào ô <span class="ui-label">Search student, class, or staff...</span> ở thanh phía trên cùng là mở ngay hồ sơ hoặc lọc thẳng đúng lớp đó.</p>
     </details>
 
     <details>
-      <summary>6. Đổi mật khẩu bảo mật 2 bước bằng mã xác nhận 6 số gửi về Email</summary>
-      <p>Bấm vào ảnh đại diện ở góc trên bên phải → chọn <span class="ui-label">Change Password</span> → bấm <span class="ui-label">Send Verification OTP</span>. Nhập mã 6 số vừa gửi về email của bạn kèm mật khẩu mới rồi bấm <span class="ui-label">Verify OTP &amp; Update Password</span> để đổi mật khẩu an toàn.</p>
+      <summary>
+        <span class="lang-en">6. Two-step Email OTP verification for secure password changes</span>
+        <span class="lang-vi">6. Đổi mật khẩu bảo mật 2 bước bằng mã xác nhận 6 số gửi về Email</span>
+      </summary>
+      <p class="lang-en">Click your initial at the top right → choose <span class="ui-label">Change Password</span> → click <span class="ui-label">Send Verification OTP</span>. Enter the 6-digit code sent to your work email along with your new password and click <span class="ui-label">Verify OTP &amp; Update Password</span>.</p>
+      <p class="lang-vi">Bấm vào ảnh đại diện ở góc trên bên phải → chọn <span class="ui-label">Change Password</span> → bấm <span class="ui-label">Send Verification OTP</span>. Nhập mã 6 số vừa gửi về email của bạn kèm mật khẩu mới rồi bấm <span class="ui-label">Verify OTP &amp; Update Password</span> để đổi mật khẩu an toàn.</p>
     </details>
 
   </main>
 
   <script>
     (function () {
-      const tabs = document.querySelectorAll('.role-tab');
-      const panels = document.querySelectorAll('.role-panel');
+      const roleTabs = document.querySelectorAll('.role-tab');
+      const rolePanels = document.querySelectorAll('.role-panel');
+      const langBtns = document.querySelectorAll('[data-set-lang]');
+
+      function setLang(lang) {
+        const clean = lang === 'vi' ? 'vi' : 'en';
+        document.body.setAttribute('data-lang', clean);
+        document.documentElement.setAttribute('lang', clean);
+        document.title = clean === 'vi' ? 'Hướng Dẫn Sử Dụng — KAPLA Staff Portal' : 'KAPLA Staff Portal — User Guide';
+        langBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-set-lang') === clean));
+      }
 
       function showRole(role) {
-        tabs.forEach((t) => {
+        roleTabs.forEach((t) => {
           const active = t.getAttribute('data-role') === role;
           t.classList.toggle('active', active);
           t.setAttribute('aria-selected', active ? 'true' : 'false');
         });
-        panels.forEach((p) => {
+        rolePanels.forEach((p) => {
           p.classList.toggle('active', p.id === 'panel-' + role);
         });
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
-      tabs.forEach((t) => {
+      langBtns.forEach((b) => {
+        b.addEventListener('click', () => setLang(b.getAttribute('data-set-lang')));
+      });
+
+      roleTabs.forEach((t) => {
         t.addEventListener('click', () => showRole(t.getAttribute('data-role')));
       });
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('lang') === 'vi' || params.get('lang') === 'en') {
+        setLang(params.get('lang'));
+      }
 
       const hash = (window.location.hash || '').replace('#', '').toLowerCase();
       if (['cm', 'ht', 'hrt', 'teacher'].includes(hash)) {
