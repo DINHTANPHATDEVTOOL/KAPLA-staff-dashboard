@@ -60,7 +60,7 @@ export const handler = async (event: any) => {
     const { to, subject, html, text, title, recipients, provider, resendApiKey, resendSender, actionType, turnaround, otpCode, userName, applicantInfo, actionUrl, actionButtonText } = data;
 
     const recipientList = Array.isArray(to) ? to : (to ? [to] : (recipients || ['kapladashboard@gmail.com']));
-    const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9_-]+)/;
+    const emailRegex = /([a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
     const cleanedRecipients: string[] = [];
 
     recipientList.forEach((r: string) => {

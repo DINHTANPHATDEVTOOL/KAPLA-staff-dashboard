@@ -69,11 +69,11 @@ if (typeof (globalThis as any).WebSocket === 'undefined') {
     onclose: any = null;
     onerror: any = null;
     onmessage: any = null;
-    constructor(_url?: string) {}
-    send() {}
-    close() {}
-    addEventListener() {}
-    removeEventListener() {}
+    constructor(_url?: string) { }
+    send() { }
+    close() { }
+    addEventListener() { }
+    removeEventListener() { }
   }
   (globalThis as any).WebSocket = NodeDummyWebSocket;
 }
@@ -4668,9 +4668,9 @@ export const StudentService = {
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-              const r = (Math.random() * 16) | 0;
-              return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-            });
+            const r = (Math.random() * 16) | 0;
+            return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+          });
 
       const newStaff: StaffDirectoryItem = {
         id: generatedId,
@@ -5454,7 +5454,14 @@ export const StaffService = {
     if (realSupabase) {
       const { data: pData } = await realSupabase.from('profiles').select('*').order('created_at', { ascending: false });
       const { data: mData } = await realSupabase.from('branch_memberships').select('*, branch:branches(*)');
-      return { profiles: pData || [], memberships: mData || [] };
+      const cleanProfiles = (pData || []).filter(
+        (p: any) =>
+          !(
+            p.status === 'inactive' &&
+            (p.rejection_reason === 'E2E_TEST_CLEANUP' || String(p.email || '').includes('+e2e'))
+          )
+      );
+      return { profiles: cleanProfiles, memberships: mData || [] };
     }
     return {
       profiles: MockStorageService.getProfiles(),
@@ -5794,9 +5801,9 @@ export const InterventionService = {
 
       const hasExplicitStaff = Boolean(
         payload.assigned_staff_id &&
-          payload.assigned_staff_name &&
-          payload.assigned_staff_name.trim() &&
-          payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
+        payload.assigned_staff_name &&
+        payload.assigned_staff_name.trim() &&
+        payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
       );
       const persistedActionPlan =
         validProfileId || !hasExplicitStaff
@@ -5922,9 +5929,9 @@ export const FeedbackService = {
 
       const hasExplicitStaff = Boolean(
         payload.assigned_staff_id &&
-          payload.assigned_staff_name &&
-          payload.assigned_staff_name.trim() &&
-          payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
+        payload.assigned_staff_name &&
+        payload.assigned_staff_name.trim() &&
+        payload.assigned_staff_name.trim().toLowerCase() !== 'unassigned'
       );
       const persistedContent =
         validProfileId || !hasExplicitStaff
@@ -6042,9 +6049,9 @@ export const SupplementaryService = {
 
       const hasExplicitTeacher = Boolean(
         payload.teacher_id &&
-          payload.teacher_name &&
-          payload.teacher_name.trim() &&
-          payload.teacher_name.trim().toLowerCase() !== 'unassigned'
+        payload.teacher_name &&
+        payload.teacher_name.trim() &&
+        payload.teacher_name.trim().toLowerCase() !== 'unassigned'
       );
       const persistedNotes =
         validProfileId || !hasExplicitTeacher
@@ -6640,7 +6647,7 @@ export const EmailNotificationService = {
     // Asynchronously transmit real email via Transactional Engine / Google SMTP (/api/send-email)
     if (typeof window !== 'undefined') {
       try {
-        const config = MockStorageService.getSystemConfig();
+        const config = cachedCloudEmailConfig || MockStorageService.getSystemConfig();
         const emailHtml = buildKaplaEmailHtml({
           subject: payload.title,
           title: payload.title,
@@ -6790,7 +6797,7 @@ export const EmailNotificationService = {
 
   sendTestEmail(recipient: string, template: string, note?: string): EmailDispatchLogEntry {
     const from = this.getSenderEmail();
-    const config = MockStorageService.getSystemConfig();
+    const config = cachedCloudEmailConfig || MockStorageService.getSystemConfig();
     const providerLabel = config?.email_provider === 'resend' && config?.resend_api_key ? 'Resend API' : 'Google SMTP';
     const title = `[KAPLA Notification] ${template}`;
 
@@ -6876,7 +6883,7 @@ export const EmailNotificationService = {
     error?: string;
   }> {
     const entry = this.sendTestEmail(recipient, template, note);
-    const config = MockStorageService.getSystemConfig();
+    const config = cachedCloudEmailConfig || MockStorageService.getSystemConfig();
     const from = this.getSenderEmail();
 
     if (typeof window === 'undefined') {
@@ -7153,13 +7160,13 @@ export const PasswordOtpService = {
     const { data: userRes, error: userErr } = await realSupabase.auth.getUser();
     const parsed = userRes?.user?.user_metadata?.kapla_pwd_otp as
       | {
-          user_id: string;
-          email: string;
-          code_hash: string;
-          expires_at_ms: number;
-          attempts: number;
-          used: boolean;
-        }
+        user_id: string;
+        email: string;
+        code_hash: string;
+        expires_at_ms: number;
+        attempts: number;
+        used: boolean;
+      }
       | null
       | undefined;
 

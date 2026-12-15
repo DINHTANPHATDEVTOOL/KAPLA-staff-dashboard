@@ -8,7 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AuthLayout } from './AuthLayout';
 
 export const ResetPasswordForm: React.FC = () => {
-  const { resetPassword, setAuthScreen } = useAuth();
+  const { resetPassword, signOut, setAuthScreen } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -59,8 +59,11 @@ export const ResetPasswordForm: React.FC = () => {
           </p>
           <button
             type="button"
-            onClick={() => setAuthScreen('login')}
-            className="w-full mt-4 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-all"
+            onClick={async () => {
+              await signOut();
+              setAuthScreen('login');
+            }}
+            className="w-full mt-4 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#043264] hover:bg-[#012147] transition-all cursor-pointer"
           >
             Sign In Now
           </button>

@@ -76,15 +76,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setAuthScreen = useCallback((screen: AuthScreen) => {
     setAuthScreenState(screen);
-    if (typeof window !== 'undefined') {
-      if (screen === 'register') {
-        window.history.replaceState(null, '', '/register');
-      } else if (screen === 'login') {
-        window.history.replaceState(null, '', '/login');
-      } else if (screen === 'forgot-password') {
-        window.history.replaceState(null, '', '/forgot-password');
-      }
-    }
   }, []);
 
   // Load branches
@@ -188,8 +179,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCurrentBranch(null);
     }
 
-    // Determine target AuthScreen / View
-    if (!emailConfirmed) {
+    // Determine target AuthScreen / View (never overwrite active password recovery screen)
+    const isRecoveryUrl =
+      typeof window !== 'undefined' &&
+      (window.location.pathname === '/reset-password' ||
+        window.location.hash.includes('type=recovery') ||
+        window.location.hash.includes('reset-password'));
+    if (isRecoveryUrl) {
+      setAuthScreen('reset-password');
+    } else if (!emailConfirmed) {
       setAuthScreen('verify-email');
     } else if (!userProfile || userProfile.status === 'pending') {
       setAuthScreen('pending-approval');
@@ -243,10 +241,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setAuthScreenState((prev) => (prev === 'register' || prev === 'forgot-password' ? prev : getInitialAuthScreen()));
             }
 
-            // Listen for auth changes
+            // Listen for auth changes (including PASSWORD_RECOVERY from Forgot Password email link)
             const { data: { subscription } } = realSupabase.auth.onAuthStateChange(
               async (event, newSession) => {
                 if (!mounted) return;
+                if (event === 'PASSWORD_RECOVERY') {
+                  if (newSession?.user) {
+                    setUser({
+                      id: newSession.user.id,
+                      email: newSession.user.email || '',
+                      emailConfirmed: true,
+                    });
+                  }
+                  setAuthScreen('reset-password');
+                  return;
+                }
                 if (newSession?.user) {
                   const u: AuthUser = {
                     id: newSession.user.id,
@@ -259,7 +268,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   setUser(null);
                   setProfile(null);
                   setMemberships([]);
-                  setAuthScreen('login');
+                  if (event === 'SIGNED_OUT') {
+                    setAuthScreen('login');
+                  } else {
+                    // On INITIAL_SESSION with no active session, preserve intentional auth routes
+                    // (/register, /forgot-password, /reset-password)
+                    setAuthScreenState((prev) =>
+                      prev === 'register' || prev === 'forgot-password' || prev === 'reset-password'
+                        ? prev
+                        : getInitialAuthScreen()
+                    );
+                  }
                 }
               }
             );
@@ -526,7 +545,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       if (realSupabase) {
         const { error: err } = await realSupabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/#reset-password`,
+          redirectTo: `${window.location.origin}/reset-password`,
         });
         if (err) throw err;
       }

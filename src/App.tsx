@@ -38,7 +38,9 @@ export function AppContent() {
     if (loading) return;
 
     let activeAuthRoute: AuthScreenRoute | null = null;
-    if (!user) {
+    if (authScreen === 'reset-password') {
+      activeAuthRoute = 'reset-password';
+    } else if (!user) {
       activeAuthRoute = (authScreen as AuthScreenRoute) || 'login';
     } else if (!user.emailConfirmed) {
       activeAuthRoute = 'verify-email';
@@ -86,6 +88,11 @@ export function AppContent() {
     );
   }
 
+  // 0. Password Recovery flow from Forgot Password email link (session is active in recovery mode)
+  if (authScreen === 'reset-password') {
+    return <ResetPasswordForm />;
+  }
+
   // 1. If not logged in, render requested Auth screen
   if (!user) {
     switch (authScreen) {
@@ -97,8 +104,6 @@ export function AppContent() {
         return <PendingApprovalScreen />;
       case 'forgot-password':
         return <ForgotPasswordForm />;
-      case 'reset-password':
-        return <ResetPasswordForm />;
       case 'disabled':
         return <DisabledAccountScreen />;
       case 'login':
