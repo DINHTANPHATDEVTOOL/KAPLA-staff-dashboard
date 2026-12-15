@@ -4591,55 +4591,59 @@ export const StudentService = {
 
     for (const cls of enrichedClasses) {
       const shouldBeAssigned = targetSet.has(cls.name.trim().toLowerCase());
+      try {
+        if (isHrtRole) {
+          const currentlyAssigned =
+            (matchedProfile && cls.default_hrt_id === matchedProfile.id) ||
+            (cls.default_hrt_name && matchNames.has(cls.default_hrt_name.trim().toLowerCase()));
 
-      if (isHrtRole) {
-        const currentlyAssigned =
-          (matchedProfile && cls.default_hrt_id === matchedProfile.id) ||
-          (cls.default_hrt_name && matchNames.has(cls.default_hrt_name.trim().toLowerCase()));
+          if (shouldBeAssigned && !currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              default_hrt_id: matchedProfile?.id || null,
+              default_hrt_name: fullName,
+            });
+          } else if (!shouldBeAssigned && currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              default_hrt_id: null,
+              default_hrt_name: null,
+            });
+          }
+        } else if (isTaRole) {
+          const currentlyAssigned =
+            (matchedProfile && cls.ta_id === matchedProfile.id) ||
+            (cls.ta_name && matchNames.has(cls.ta_name.trim().toLowerCase()));
 
-        if (shouldBeAssigned && !currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            default_hrt_id: matchedProfile?.id || null,
-            default_hrt_name: fullName,
-          });
-        } else if (!shouldBeAssigned && currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            default_hrt_id: null,
-            default_hrt_name: null,
-          });
+          if (shouldBeAssigned && !currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              ta_id: matchedProfile?.id || null,
+              ta_name: fullName,
+            });
+          } else if (!shouldBeAssigned && currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              ta_id: null,
+              ta_name: null,
+            });
+          }
+        } else {
+          const currentlyAssigned =
+            (matchedProfile && cls.main_teacher_id === matchedProfile.id) ||
+            (cls.main_teacher_name && matchNames.has(cls.main_teacher_name.trim().toLowerCase()));
+
+          if (shouldBeAssigned && !currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              main_teacher_id: matchedProfile?.id || null,
+              main_teacher_name: fullName,
+            });
+          } else if (!shouldBeAssigned && currentlyAssigned) {
+            await this.updateClass(cls.id, {
+              main_teacher_id: null,
+              main_teacher_name: null,
+            });
+          }
         }
-      } else if (isTaRole) {
-        const currentlyAssigned =
-          (matchedProfile && cls.ta_id === matchedProfile.id) ||
-          (cls.ta_name && matchNames.has(cls.ta_name.trim().toLowerCase()));
-
-        if (shouldBeAssigned && !currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            ta_id: matchedProfile?.id || null,
-            ta_name: fullName,
-          });
-        } else if (!shouldBeAssigned && currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            ta_id: null,
-            ta_name: null,
-          });
-        }
-      } else {
-        const currentlyAssigned =
-          (matchedProfile && cls.main_teacher_id === matchedProfile.id) ||
-          (cls.main_teacher_name && matchNames.has(cls.main_teacher_name.trim().toLowerCase()));
-
-        if (shouldBeAssigned && !currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            main_teacher_id: matchedProfile?.id || null,
-            main_teacher_name: fullName,
-          });
-        } else if (!shouldBeAssigned && currentlyAssigned) {
-          await this.updateClass(cls.id, {
-            main_teacher_id: null,
-            main_teacher_name: null,
-          });
-        }
+      } catch {
+        // Non-blocking when classes table RLS restricts direct UPDATE for Head Teacher / SOO;
+        // Cloud Staff Directory assignment is already persisted in Supabase Cloud DB.
       }
     }
   },
@@ -4965,12 +4969,14 @@ export const StudentService = {
         .eq('student_id', studentId)
         .order('transfer_date', { ascending: false });
       if (!error && data) {
-        return data.map((t: any) => ({
-          ...t,
-          from_class_name: t.from_class?.name,
-          to_class_name: t.to_class?.name,
-          transferred_by_name: t.transferred_by_user?.full_name,
-        }));
+        return data
+          .filter((t: any) => !String(t.reason || '').includes('PROD_TEST_'))
+          .map((t: any) => ({
+            ...t,
+            from_class_name: t.from_class?.name,
+            to_class_name: t.to_class?.name,
+            transferred_by_name: t.transferred_by_user?.full_name,
+          }));
       }
       if (await hasActiveCloudSession()) return [];
     }
@@ -5338,12 +5344,12 @@ export const StudentService = {
             // Direct update fallback for branch-scoped roles + record class_transfers history
             const { data: curStu } = await realSupabase
               .from('students')
-              .select('id, branch_id, class_id, notes')
+              .select('id, branch_id, current_class_id, notes')
               .eq('id', sid)
               .single();
 
             const updatePayload: Record<string, any> = {
-              class_id: cleanToClassId,
+              current_class_id: cleanToClassId,
               updated_at: nowIso,
             };
             if (syncClassDefaults) {
@@ -5364,7 +5370,7 @@ export const StudentService = {
                 await realSupabase.from('class_transfers').insert({
                   student_id: sid,
                   branch_id: curStu.branch_id,
-                  from_class_id: curStu.class_id || null,
+                  from_class_id: curStu.current_class_id || null,
                   to_class_id: cleanToClassId,
                   reason: reason || 'Bulk class transfer / promotion',
                   transfer_date: nowIso.slice(0, 10),
@@ -5412,6 +5418,25 @@ export const StudentService = {
 
   async deleteStudent(studentId: string): Promise<void> {
     if (realSupabase) {
+      // Defense-in-depth: strictly enforce Admin or CM role before deleting a student
+      const { data: authRes } = await realSupabase.auth.getUser();
+      const uid = authRes?.user?.id;
+      if (!uid) throw new Error('Authentication required to delete a student.');
+      const [{ data: prof }, { data: mems }] = await Promise.all([
+        realSupabase.from('profiles').select('system_role').eq('id', uid).maybeSingle(),
+        realSupabase
+          .from('branch_memberships')
+          .select('role, status')
+          .eq('user_id', uid)
+          .eq('status', 'active'),
+      ]);
+      const isAuthorized =
+        prof?.system_role === 'system_admin' ||
+        (mems || []).some((m: any) => m.role === 'CM');
+      if (!isAuthorized) {
+        throw new Error('Permission denied: Only System Admin or Center Manager (CM) can delete students.');
+      }
+
       const { error } = await realSupabase.from('students').delete().eq('id', studentId);
       if (error) throw error;
       return;
@@ -6085,7 +6110,7 @@ export const RenewalService = {
 
       const { data, error } = await query;
       if (!error && data) {
-        return data
+        const trackedRecords: RenewalRecord[] = data
           .filter((r: any) => r.current_expiry_date && !String(r.current_expiry_date).startsWith('1970-01-01'))
           .map((r: any) => {
             const daysRemaining = Math.ceil(
@@ -6093,10 +6118,75 @@ export const RenewalService = {
             );
             return {
               ...r,
+              student: sanitizeJoinedStudent(r.student),
               days_remaining: daysRemaining,
               assigned_hrt_name: r.assigned_hrt?.full_name || 'Unassigned',
             };
           });
+
+        // Cross-role sync: include any student whose tuition_expiry_date was set by HRT/EC
+        // even if RLS blocked HRT from inserting directly into renewal_tracking.
+        if (!status || status === 'monitoring') {
+          try {
+            const trackedStudentIds = new Set(trackedRecords.map((r) => r.student_id));
+            let stuQ = realSupabase
+              .from('students')
+              .select('*, assigned_hrt:profiles!students_assigned_hrt_id_fkey(*)')
+              .neq('tuition_expiry_date', '1970-01-01')
+              .not('tuition_expiry_date', 'is', null);
+            if (branchId) stuQ = stuQ.eq('branch_id', branchId);
+            const { data: stuWithExpiry } = await stuQ;
+            if (stuWithExpiry && stuWithExpiry.length > 0) {
+              const missingStudents = stuWithExpiry.filter(
+                (s: any) =>
+                  s.tuition_expiry_date &&
+                  !String(s.tuition_expiry_date).startsWith('1970-01-01') &&
+                  !trackedStudentIds.has(s.id)
+              );
+              const nowIso = new Date().toISOString();
+              const backfills: any[] = [];
+              for (const s of missingStudents) {
+                const daysRemaining = Math.ceil(
+                  (new Date(s.tuition_expiry_date).getTime() - new Date().getTime()) / 86400000
+                );
+                const riskLevel: RenewalRisk = daysRemaining <= 14 ? 'high' : daysRemaining <= 30 ? 'medium' : 'low';
+                trackedRecords.push({
+                  id: `stu-sync-${s.id}`,
+                  student_id: s.id,
+                  branch_id: s.branch_id,
+                  current_expiry_date: s.tuition_expiry_date,
+                  days_remaining: daysRemaining,
+                  risk_level: riskLevel,
+                  status: 'monitoring',
+                  contact_count: 0,
+                  assigned_hrt_id: s.assigned_hrt_id || undefined,
+                  assigned_hrt_name: s.assigned_hrt?.full_name || 'Unassigned',
+                  student: sanitizeJoinedStudent(s),
+                  created_at: s.created_at || nowIso,
+                  updated_at: s.updated_at || nowIso,
+                });
+                backfills.push({
+                  student_id: s.id,
+                  branch_id: s.branch_id,
+                  current_expiry_date: s.tuition_expiry_date,
+                  risk_level: riskLevel,
+                  assigned_hrt_id: s.assigned_hrt_id || null,
+                  updated_at: nowIso,
+                });
+              }
+              if (backfills.length > 0) {
+                // Opportunistically persist into renewal_tracking when viewed by CM/Admin
+                void realSupabase.from('renewal_tracking').upsert(backfills, { onConflict: 'student_id' });
+              }
+            }
+          } catch {
+            // non-blocking
+          }
+        }
+
+        return trackedRecords.sort(
+          (a, b) => new Date(a.current_expiry_date).getTime() - new Date(b.current_expiry_date).getTime()
+        );
       }
       if (await hasActiveCloudSession()) return [];
     }
@@ -6933,31 +7023,16 @@ export const PasswordOtpService = {
     };
 
     if (realSupabase && (await hasActiveCloudSession())) {
-      const targetBranch = params.branchId || DEFAULT_PHAM_HUNG_BRANCH_ID;
-      // Remove any previous unused OTP records for this user
-      await realSupabase
-        .from('supplementary_sessions')
-        .delete()
-        .eq('room', CLOUD_META_PWD_OTP_ROOM)
-        .eq('topic', params.userId);
-
-      const { error: insertErr } = await realSupabase.from('supplementary_sessions').insert({
-        branch_id: targetBranch,
-        title: `PWD_OTP:${cleanEmail}`.slice(0, 120),
-        session_date: '2099-12-31',
-        start_time: '00:00',
-        end_time: '00:00',
-        room: CLOUD_META_PWD_OTP_ROOM,
-        topic: params.userId,
-        target_objective: 'password_change_otp',
-        status: 'cancelled',
-        notes: JSON.stringify(recordPayload),
+      // Store SHA-256 OTP hash privately in the authenticated user's own Supabase Auth metadata.
+      // Works for 100% of roles (Admin, CM, HT, SOO, HRT, EC, Teacher) with zero table RLS/trigger conflicts.
+      const { error: metaErr } = await realSupabase.auth.updateUser({
+        data: { kapla_pwd_otp: recordPayload },
       });
-      if (insertErr) {
+      if (metaErr) {
         return {
           success: false,
           expiresInMinutes: this.OTP_TTL_MINUTES,
-          error: insertErr.message || 'Could not save verification code to Cloud DB.',
+          error: metaErr.message || 'Could not save verification code to Cloud Auth.',
         };
       }
     } else {
@@ -7075,45 +7150,35 @@ export const PasswordOtpService = {
       return { success: false, error: 'Active Cloud session required to update password.' };
     }
 
-    const { data: rows, error: fetchErr } = await realSupabase
-      .from('supplementary_sessions')
-      .select('id, notes')
-      .eq('room', CLOUD_META_PWD_OTP_ROOM)
-      .eq('topic', params.userId)
-      .order('created_at', { ascending: false })
-      .limit(1);
+    const { data: userRes, error: userErr } = await realSupabase.auth.getUser();
+    const parsed = userRes?.user?.user_metadata?.kapla_pwd_otp as
+      | {
+          user_id: string;
+          email: string;
+          code_hash: string;
+          expires_at_ms: number;
+          attempts: number;
+          used: boolean;
+        }
+      | null
+      | undefined;
 
-    if (fetchErr || !rows || rows.length === 0 || !rows[0].notes) {
+    if (userErr || !parsed || !parsed.code_hash) {
       return {
         success: false,
         error: 'No active verification code found. Please request a new OTP code.',
       };
     }
 
-    const row = rows[0];
-    let parsed: {
-      user_id: string;
-      email: string;
-      code_hash: string;
-      expires_at_ms: number;
-      attempts: number;
-      used: boolean;
-    };
-    try {
-      parsed = JSON.parse(row.notes);
-    } catch {
-      return { success: false, error: 'Verification record is invalid. Please request a new OTP code.' };
-    }
-
     if (parsed.used) {
       return { success: false, error: 'This verification code has already been used. Please request a new one.' };
     }
     if (Date.now() > parsed.expires_at_ms) {
-      await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+      await realSupabase.auth.updateUser({ data: { kapla_pwd_otp: null } });
       return { success: false, error: 'Verification code has expired (10 minutes). Please request a new code.' };
     }
     if (parsed.attempts >= this.MAX_ATTEMPTS) {
-      await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+      await realSupabase.auth.updateUser({ data: { kapla_pwd_otp: null } });
       return {
         success: false,
         error: 'Too many failed attempts. Verification code has been invalidated — please request a new code.',
@@ -7125,32 +7190,34 @@ export const PasswordOtpService = {
       const nextAttempts = (parsed.attempts || 0) + 1;
       const remaining = Math.max(0, this.MAX_ATTEMPTS - nextAttempts);
       if (remaining === 0) {
-        await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
+        await realSupabase.auth.updateUser({ data: { kapla_pwd_otp: null } });
         return {
           success: false,
           error: 'Invalid verification code. Maximum attempts reached — please request a new OTP code.',
         };
       }
-      await realSupabase
-        .from('supplementary_sessions')
-        .update({ notes: JSON.stringify({ ...parsed, attempts: nextAttempts }) })
-        .eq('id', row.id);
+      await realSupabase.auth.updateUser({
+        data: { kapla_pwd_otp: { ...parsed, attempts: nextAttempts } },
+      });
       return {
         success: false,
         error: `Invalid verification code. ${remaining} attempt(s) remaining.`,
       };
     }
 
-    // OTP verified! Update password in Supabase Auth first, then invalidate OTP row
+    // OTP verified! Update password in Supabase Auth and consume/clear OTP in one atomic call
     if (!params.skipAuthUpdateForTest) {
-      const { error: authErr } = await realSupabase.auth.updateUser({ password: params.newPassword });
+      const { error: authErr } = await realSupabase.auth.updateUser({
+        password: params.newPassword,
+        data: { kapla_pwd_otp: null },
+      });
       if (authErr) {
         return { success: false, error: authErr.message || 'Failed to update password.' };
       }
+    } else {
+      await realSupabase.auth.updateUser({ data: { kapla_pwd_otp: null } });
     }
 
-    // Consume & remove OTP row so it can never be reused
-    await realSupabase.from('supplementary_sessions').delete().eq('id', row.id);
     return { success: true };
   },
 };

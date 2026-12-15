@@ -78,16 +78,13 @@ async function main() {
     assert(reqRes.success === true, 'Requested password change OTP in Cloud DB');
     assert(/^\d{6}$/.test(generatedOtp), `Generated valid 6-digit OTP (${generatedOtp})`);
 
-    // 2. Verify NO plaintext OTP stored in Cloud DB row
-    const { data: rawRows } = await realSupabase
-      .from('supplementary_sessions')
-      .select('id, notes')
-      .eq('room', '__KAPLA_META__:PWD_OTP')
-      .eq('topic', user.id);
-    assert(Boolean(rawRows && rawRows.length === 1), 'OTP record persisted in Supabase Cloud DB');
+    // 2. Verify NO plaintext OTP stored in Cloud Auth metadata
+    const { data: uMeta } = await realSupabase.auth.getUser();
+    const storedOtpMeta = uMeta?.user?.user_metadata?.kapla_pwd_otp;
+    assert(Boolean(storedOtpMeta && storedOtpMeta.code_hash), 'OTP hash persisted privately in Supabase Cloud Auth metadata');
     assert(
-      !String(rawRows?.[0]?.notes || '').includes(generatedOtp),
-      'Plaintext OTP is NEVER stored in Cloud DB (SHA-256 hash only)'
+      !JSON.stringify(storedOtpMeta || {}).includes(generatedOtp),
+      'Plaintext OTP is NEVER stored in Cloud Auth metadata (SHA-256 hash only)'
     );
 
     // 3. Verify OTP metadata row never leaks into Supplementary Sessions

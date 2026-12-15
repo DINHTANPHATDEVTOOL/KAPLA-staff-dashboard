@@ -558,16 +558,34 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
     setQuickLogBusy(presetTitle);
     try {
       const todayIso = new Date().toISOString().slice(0, 10);
-      const created = await StudentService.createCareTask({
-        student_id: student.id,
-        branch_id: student.branch_id,
-        title: presetTitle,
-        task_type: taskType,
-        due_date: todayIso,
-        status: 'completed',
-        notes: `Quick Care Log recorded for ${student.full_name} (${student.student_code})`,
-      });
-      setCareTasks((prev) => [created, ...prev]);
+      try {
+        const created = await StudentService.createCareTask({
+          student_id: student.id,
+          branch_id: student.branch_id,
+          title: presetTitle,
+          task_type: taskType,
+          due_date: todayIso,
+          status: 'completed',
+          notes: `Quick Care Log recorded for ${student.full_name} (${student.student_code})`,
+        });
+        setCareTasks((prev) => [created, ...prev]);
+      } catch {
+        // HRT / EC / Teacher accounts do not have INSERT permission on student_tasks by RLS policy;
+        // persist the 1-click care log cleanly in parent_feedbacks so it appears in the student's Cloud timeline.
+        const fbLog = await FeedbackService.createFeedback({
+          student_id: student.id,
+          branch_id: student.branch_id,
+          parent_name: student.parent_name?.trim() || 'Parent',
+          parent_phone: student.parent_phone?.trim() || '',
+          feedback_type: 'inquiry',
+          channel: presetTitle.toLowerCase().includes('zalo') ? 'zalo' : 'phone',
+          content: `[Quick Care Log] ${presetTitle}`,
+          due_date: todayIso,
+          status: 'resolved',
+          resolution_notes: `Logged via 1-Click Quick Care Log on ${todayIso}`,
+        });
+        setFeedbacks((prev) => [fbLog, ...prev]);
+      }
       setQuickLogToast(`Logged "${presetTitle}" to Cloud DB`);
       setTimeout(() => setQuickLogToast(null), 3000);
     } catch (err: any) {

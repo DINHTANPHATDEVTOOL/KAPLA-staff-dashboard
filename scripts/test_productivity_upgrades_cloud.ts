@@ -205,7 +205,7 @@ async function main() {
     await realSupabase
       .from('students')
       .update({
-        class_id: origClassId,
+        current_class_id: origClassId,
         assigned_hrt_id: origHrtId,
         tuition_expiry_date: origTuition || '1970-01-01',
         parent_name: origParentName || null,
