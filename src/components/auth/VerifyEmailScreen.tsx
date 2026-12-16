@@ -5,6 +5,7 @@
 import React, { useState, useEffect } from 'react';
 import { MailCheck, RefreshCw, LogOut, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isDevMockMode, realSupabase } from '../../lib/supabase';
 import { AuthLayout } from './AuthLayout';
 
 export const VerifyEmailScreen: React.FC = () => {
@@ -28,11 +29,18 @@ export const VerifyEmailScreen: React.FC = () => {
     setNotice(null);
     setErrorNotice(null);
     try {
-      // simulate or call resend
+      if (realSupabase && user?.email) {
+        const { error } = await realSupabase.auth.resend({
+          type: 'signup',
+          email: user.email,
+          options: { emailRedirectTo: `${window.location.origin}/login` },
+        });
+        if (error) throw error;
+      }
       setCooldown(60);
-      setNotice('Verification email resent! Please check inbox and spam folders.');
-    } catch {
-      setErrorNotice('Could not resend email. Please try again later.');
+      setNotice('Verification email resent! Please check your inbox and spam folders.');
+    } catch (err: any) {
+      setErrorNotice(err?.message || 'Could not resend email. Please try again later.');
     } finally {
       setResending(false);
     }
@@ -98,16 +106,18 @@ export const VerifyEmailScreen: React.FC = () => {
             {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Verification Email'}
           </button>
 
-          {/* Dev/Testing immediate activation button */}
-          <button
-            type="button"
-            onClick={handleSimulateConfirm}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#026fd7] hover:bg-[#043264] transition-colors shadow-sm"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            Confirm Email Instantly [Demo Sandbox]
-            <ArrowRight className="w-4 h-4 ml-1" />
-          </button>
+          {/* Dev/Testing immediate activation button — strictly hidden in production */}
+          {isDevMockMode && import.meta.env.DEV && (
+            <button
+              type="button"
+              onClick={handleSimulateConfirm}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#026fd7] hover:bg-[#043264] transition-colors shadow-sm"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              Confirm Email Instantly [Demo Sandbox]
+              <ArrowRight className="w-4 h-4 ml-1" />
+            </button>
+          )}
         </div>
 
         {/* Sign Out or Switch Account */}
