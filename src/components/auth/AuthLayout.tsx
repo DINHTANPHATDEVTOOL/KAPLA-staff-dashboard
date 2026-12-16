@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useLanguage, LanguageToggle } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -84,6 +85,7 @@ const BACKGROUND_OPTIONS = [
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitle }) => {
   const { t, language } = useLanguage();
+  const { setAuthScreen } = useAuth();
   const [activeBg, setActiveBg] = useState<string>('/assets/kapla-pham-hung.png');
   const [selectedCert, setSelectedCert] = useState<AccreditationCert | null>(null);
 
@@ -107,7 +109,12 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
 
         {/* Brand Header & Campus Photo Switcher */}
         <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
+          <button
+            type="button"
+            onClick={() => setAuthScreen('login')}
+            title="Back to Home"
+            className="flex items-center gap-3.5 text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
+          >
             <img
               src="/assets/kapla-logo-color.png"
               alt="KAPLA Logo"
@@ -122,7 +129,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
                 {t('brand.portalSubtitle', 'Academic Administration & Staff Operations Portal')}
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Interactive Characteristic Background Switcher */}
           <div className="flex items-center gap-1 bg-black/40 border border-white/15 p-1 rounded-xl backdrop-blur-md shadow-xs">
@@ -420,13 +427,18 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ children, title, subtitl
         <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-200">
           <div className="flex items-center gap-2.5">
             {/* Mobile Logo with Dark Navy Text */}
-            <div className="lg:hidden flex items-center">
+            <button
+              type="button"
+              onClick={() => setAuthScreen('login')}
+              title="Back to Home"
+              className="lg:hidden flex items-center cursor-pointer hover:opacity-85 transition-opacity focus:outline-none"
+            >
               <img
                 src="/assets/kapla-logo-dark.png"
                 alt="KAPLA Logo"
                 className="h-8 w-auto object-contain"
               />
-            </div>
+            </button>
             <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold bg-blue-50 text-[#026fd7] px-2.5 py-1 rounded-full border border-blue-200">
               <span className="w-1.5 h-1.5 rounded-full bg-[#026fd7]" />
               {t('brand.internalTag', 'Internal Portal')}
