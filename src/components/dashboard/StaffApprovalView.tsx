@@ -164,11 +164,12 @@ export const StaffApprovalView: React.FC = () => {
 
     try {
       if (realSupabase) {
+        const effectiveSystemRole: SystemRole = isSystemAdmin ? selectedSystemRole : 'staff';
         const { data, error } = await realSupabase.rpc('approve_user_membership', {
           p_target_user_id: approvingUser.id,
           p_branch_id: selectedBranchId,
           p_role: selectedRole,
-          p_system_role: selectedSystemRole,
+          p_system_role: effectiveSystemRole,
         });
         if (error) throw error;
         setActionNotice({ type: 'success', text: `Approved account ${approvingUser.full_name} with role ${selectedRole}.` });
@@ -291,7 +292,10 @@ export const StaffApprovalView: React.FC = () => {
     setSubmittingAction(true);
     setActionNotice(null);
     try {
-      await StaffService.createStaff(addForm);
+      await StaffService.createStaff({
+        ...addForm,
+        system_role: isSystemAdmin ? addForm.system_role : 'staff',
+      });
       setActionNotice({
         type: 'success',
         text: 'Staff account created successfully.',
@@ -327,7 +331,10 @@ export const StaffApprovalView: React.FC = () => {
     setSubmittingAction(true);
     setActionNotice(null);
     try {
-      await StaffService.updateStaff(editingStaff.id, editForm);
+      await StaffService.updateStaff(editingStaff.id, {
+        ...editForm,
+        system_role: isSystemAdmin ? editForm.system_role : editingStaff.system_role || 'staff',
+      });
       setActionNotice({
         type: 'success',
         text: 'Staff profile updated successfully.',
@@ -946,24 +953,25 @@ export const StaffApprovalView: React.FC = () => {
                 </p>
               </div>
 
-              {/* System Admin Role Assignment (Only visible/editable by existing System Admin) */}
+              {/* System Admin Role Assignment (Explicit opt-in checkbox — ONLY visible to System Admin) */}
               {isSystemAdmin && (
-                <div className="pt-2 border-t border-slate-200">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {'Elevated System Privileges'}
+                <div className="pt-3 border-t border-slate-200">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/70 cursor-pointer hover:bg-amber-50 transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={selectedSystemRole === 'system_admin'}
+                      onChange={(e) => setSelectedSystemRole(e.target.checked ? 'system_admin' : 'staff')}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#043264] focus:ring-[#026fd7]"
+                    />
+                    <div className="text-xs leading-snug">
+                      <span className="font-semibold text-slate-900 block">
+                        {'Grant System Administrator Access'}
+                      </span>
+                      <span className="text-[11px] text-slate-600">
+                        {'Leave unchecked for standard role-based permissions. Only check if this account needs full multi-campus admin privileges.'}
+                      </span>
+                    </div>
                   </label>
-                  <select
-                    value={selectedSystemRole}
-                    onChange={(e) => setSelectedSystemRole(e.target.value as SystemRole)}
-                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
-                  >
-                    <option value="staff">
-                      {'Standard Staff (Branch-scoped)'}
-                    </option>
-                    <option value="system_admin">
-                      {'System Administrator (Full multi-branch access)'}
-                    </option>
-                  </select>
                 </div>
               )}
 
@@ -1114,19 +1122,24 @@ export const StaffApprovalView: React.FC = () => {
               </div>
 
               {isSystemAdmin && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {'System Access'}
-                  </label>
-                  <select
-                    value={addForm.system_role}
-                    onChange={(e) => setAddForm({ ...addForm, system_role: e.target.value as SystemRole })}
-                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
-                  >
-                    <option value="staff">{'Branch Staff'}</option>
-                    <option value="system_admin">{'System Administrator'}</option>
-                  </select>
-                </div>
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/70 cursor-pointer hover:bg-amber-50 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={addForm.system_role === 'system_admin'}
+                    onChange={(e) =>
+                      setAddForm({ ...addForm, system_role: e.target.checked ? 'system_admin' : 'staff' })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#043264] focus:ring-[#026fd7]"
+                  />
+                  <div className="text-xs leading-snug">
+                    <span className="font-semibold text-slate-900 block">
+                      {'Grant System Administrator Access'}
+                    </span>
+                    <span className="text-[11px] text-slate-600">
+                      {'Leave unchecked so access strictly follows the selected campus role.'}
+                    </span>
+                  </div>
+                </label>
               )}
 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1240,37 +1253,40 @@ export const StaffApprovalView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {isSystemAdmin && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {'System Role'}
-                    </label>
-                    <select
-                      value={editForm.system_role}
-                      onChange={(e) => setEditForm({ ...editForm, system_role: e.target.value as SystemRole })}
-                      className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
-                    >
-                      <option value="staff">{'Staff'}</option>
-                      <option value="system_admin">{'System Admin'}</option>
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {'Status'}
-                  </label>
-                  <select
-                    value={editForm.status}
-                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value as any })}
-                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
-                  >
-                    <option value="active">{'Active'}</option>
-                    <option value="inactive">{'Inactive'}</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {'Status'}
+                </label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value as any })}
+                  className="w-full text-xs bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:bg-white"
+                >
+                  <option value="active">{'Active'}</option>
+                  <option value="inactive">{'Inactive'}</option>
+                </select>
               </div>
+
+              {isSystemAdmin && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/70 cursor-pointer hover:bg-amber-50 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={editForm.system_role === 'system_admin'}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, system_role: e.target.checked ? 'system_admin' : 'staff' })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#043264] focus:ring-[#026fd7]"
+                  />
+                  <div className="text-xs leading-snug">
+                    <span className="font-semibold text-slate-900 block">
+                      {'Grant System Administrator Access'}
+                    </span>
+                    <span className="text-[11px] text-slate-600">
+                      {'Leave unchecked so access strictly follows the selected campus role.'}
+                    </span>
+                  </div>
+                </label>
+              )}
 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
