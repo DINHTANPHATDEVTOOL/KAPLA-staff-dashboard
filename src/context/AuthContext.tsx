@@ -308,10 +308,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [loadBranches, syncUserData]);
 
-  // Sign In
+  // Sign In (do NOT toggle global auth `loading`, which would unmount LoginForm and wipe formError!)
   const signIn = async (email: string, pass: string) => {
     setError(null);
-    setLoading(true);
     try {
       if (realSupabase) {
         const { data, error: sError } = await realSupabase.auth.signInWithPassword({
@@ -349,15 +348,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return { success: false, error: 'Sign in failed.' };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'System error during sign in.';
+      const rawMsg = err instanceof Error ? err.message : 'System error during sign in.';
+      const msg = /invalid login credentials/i.test(rawMsg)
+        ? 'Incorrect email or password. Please check your credentials and try again.'
+        : rawMsg;
       setError(msg);
       return { success: false, error: msg };
-    } finally {
-      setLoading(false);
     }
   };
 
-  // Sign Up
+  // Sign Up (do NOT toggle global auth `loading`, which would unmount RegisterForm and wipe error messages!)
   const signUp = async (
     fullName: string,
     email: string,
@@ -366,7 +366,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     preferredBranchId?: string
   ) => {
     setError(null);
-    setLoading(true);
     try {
       if (realSupabase) {
         const { data, error: sError } = await realSupabase.auth.signUp({
