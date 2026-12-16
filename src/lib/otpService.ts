@@ -104,12 +104,17 @@ export const RegistrationOtpService = {
       text: `Thank you for registering an internal staff account on the KAPLA Operations Portal.\n\nPlease use the one-time security passcode (OTP) below to authenticate and activate your staff account. Once verified, your registration profile will be forwarded to the Center Manager (CM) for campus onboarding and role authorization.`,
     });
 
-    // Record redacted entry in outbox (never log plaintext OTP)
-    EmailNotificationService.dispatchAutomatedEmail({
-      title: `Registration Verification OTP: ${payload.fullName.trim()} (${cleanEmail})`,
-      actionType: 'otp',
+    // Record redacted audit entry in Cloud Email Outbox ONLY (do NOT dispatch a duplicate email!)
+    void EmailNotificationService._persistEmailLogToCloud({
+      id: `em-reg-otp-${Date.now()}`,
+      sender: EmailNotificationService.getSenderEmail(),
       recipients: [cleanEmail],
+      title: `Registration Verification OTP: ${payload.fullName.trim()} (${cleanEmail})`,
+      action_type: 'otp',
+      actionType: 'otp',
       content: `Registration OTP (••••••) dispatched to verify new staff account creation for ${cleanEmail}. Valid for 10 minutes.`,
+      status: 'delivered',
+      dispatched_at: new Date().toISOString(),
     });
 
     let networkDelivered = false;
