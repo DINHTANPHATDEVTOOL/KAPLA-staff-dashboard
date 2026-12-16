@@ -4477,39 +4477,7 @@ export const StudentService = {
 
           const map = new Map<string, StaffDirectoryItem>();
 
-          // Legacy alias emails that correspond to real active Supabase auth profiles
-          const activeRealEmails = new Set(
-            pData.filter((p: any) => p.status === 'active' && p.email).map((p: any) => p.email.toLowerCase())
-          );
-          const mockAliasToRealEmail: Record<string, string> = {
-            'wallis.jamie@kapla.edu.vn': 'ht.jamie@kapla.edu.vn',
-            'minh.trieu@kapla.edu.vn': 'hrt.minh@kapla.edu.vn',
-            'tram.huynh@kapla.edu.vn': 'hrt.tram@kapla.edu.vn',
-            'vy.le@kapla.edu.vn': 'hrt.vy@kapla.edu.vn',
-            'nhi.phuong@kapla.edu.vn': 'cm.nhi@kapla.edu.vn',
-          };
-
-          // 1. Baseline campus teachers (from static DEFAULT_PROFILES, NOT browser localStorage!)
-          for (const p of DEFAULT_PROFILES) {
-            if (p.status !== 'active') continue;
-            const lowerEmail = p.email.toLowerCase();
-            const mappedRealEmail = mockAliasToRealEmail[lowerEmail];
-            if (mappedRealEmail && activeRealEmails.has(mappedRealEmail)) continue;
-            if (activeRealEmails.has(lowerEmail)) continue;
-            const mem = DEFAULT_MEMBERSHIPS.find((m) => m.user_id === p.id);
-            map.set(lowerEmail, {
-              id: p.id,
-              user_id: p.id,
-              full_name: p.full_name,
-              role: (mem?.role as StaffRole) || 'Main Teacher',
-              email: p.email,
-              phone: p.phone || '',
-              assigned_classes: findAssignedClasses(p.id, p.full_name),
-              status: 'active',
-            });
-          }
-
-          // 2. Cloud-persisted Staff Directory entries (created/edited/removed via Branches & Classes on Supabase Cloud)
+          // 1. Cloud-persisted Staff Directory entries (created/edited/removed via Branches & Classes on Supabase Cloud)
           for (const cs of cloudDirStaff) {
             const lowerEmail = cs.email.toLowerCase();
             if (cs.status !== 'active') {
@@ -4523,7 +4491,7 @@ export const StudentService = {
             });
           }
 
-          // 3. Authoritative active Supabase auth profiles + branch_memberships
+          // 2. Authoritative active Supabase auth profiles + branch_memberships (zero hardcoded demo staff)
           for (const p of pData) {
             if (p.status !== 'active') continue;
             const mem = (mData || []).find((m: any) => m.user_id === p.id && (!branchId || m.branch_id === branchId));
@@ -5458,7 +5426,9 @@ export const StaffService = {
         (p: any) =>
           !(
             p.status === 'inactive' &&
-            (p.rejection_reason === 'E2E_TEST_CLEANUP' || String(p.email || '').includes('+e2e'))
+            (p.rejection_reason === 'E2E_TEST_CLEANUP' ||
+              p.rejection_reason === 'PRE_LAUNCH_CLEANUP' ||
+              String(p.email || '').includes('+e2e'))
           )
       );
       return { profiles: cleanProfiles, memberships: mData || [] };
