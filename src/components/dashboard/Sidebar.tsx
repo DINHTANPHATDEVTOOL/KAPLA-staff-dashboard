@@ -81,7 +81,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col h-full bg-[#012147] text-slate-200 w-60 xl:w-64 shrink-0 select-none border-r border-white/10">
       {/* Brand Header */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-        <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            onSelectSection('overview');
+            onCloseMobile();
+          }}
+          title="Back to Home"
+          className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-90 transition-opacity focus:outline-none"
+        >
           <img
             src="/assets/kapla-logo-color.png"
             alt="KAPLA"
@@ -96,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {currentBranch?.name ? tDb(currentBranch.name) : tDb('KAPLA System')}
             </span>
           </div>
-        </div>
+        </button>
 
         <button
           type="button"
