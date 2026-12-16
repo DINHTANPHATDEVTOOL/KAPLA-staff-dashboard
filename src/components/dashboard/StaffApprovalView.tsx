@@ -98,11 +98,9 @@ export const StaffApprovalView: React.FC = () => {
     setLoading(true);
     try {
       if (realSupabase) {
-        const { data: pData } = await realSupabase.from('profiles').select('*').order('created_at', { ascending: false });
-        if (pData) setProfiles(pData);
-
-        const { data: mData } = await realSupabase.from('branch_memberships').select('*, branch:branches(*)');
-        if (mData) setMemberships(mData);
+        const { profiles: cleanProfiles, memberships: mData } = await StaffService.getStaff();
+        setProfiles(cleanProfiles);
+        setMemberships(mData);
 
         const { data: aData } = await realSupabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(50);
         if (aData) setAuditLogs(aData);
