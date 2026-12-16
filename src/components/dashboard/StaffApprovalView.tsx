@@ -2,7 +2,7 @@
 // KAPLA Staff Dashboard — Staff & Role Approval View (Phase T02)
 // ==============================================================================
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   ShieldCheck,
   UserCheck,
@@ -50,6 +50,7 @@ export const StaffApprovalView: React.FC = () => {
   const canApprove = isSystemAdmin || isCM || isSOO || isHT;
 
   const [activeTab, setActiveTab] = useState<'pending' | 'staff' | 'audit'>(canApprove ? 'pending' : 'staff');
+  const hasInitializedTab = useRef(false);
 
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [memberships, setMemberships] = useState<BranchMembership[]>([]);
@@ -101,6 +102,11 @@ export const StaffApprovalView: React.FC = () => {
         const { profiles: cleanProfiles, memberships: mData } = await StaffService.getStaff();
         setProfiles(cleanProfiles);
         setMemberships(mData);
+        if (!hasInitializedTab.current) {
+          hasInitializedTab.current = true;
+          const hasPending = cleanProfiles.some((p) => p.status === 'pending');
+          if (!hasPending) setActiveTab('staff');
+        }
 
         const { data: aData } = await realSupabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(50);
         if (aData) setAuditLogs(aData);

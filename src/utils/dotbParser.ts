@@ -318,7 +318,15 @@ export function parseDotbExport(
 
       // If header line, skip
       const firstLower = parts[0]?.toLowerCase() || '';
-      if (firstLower === 'no.' || firstLower === 'stt' || firstLower.includes('student name') || firstLower.includes('tên')) {
+      if (
+        firstLower === 'no.' ||
+        firstLower === 'stt' ||
+        firstLower === 'class' ||
+        firstLower.includes('class name') ||
+        firstLower.includes('student name') ||
+        firstLower.includes('full name') ||
+        firstLower.includes('tên')
+      ) {
         continue;
       }
 

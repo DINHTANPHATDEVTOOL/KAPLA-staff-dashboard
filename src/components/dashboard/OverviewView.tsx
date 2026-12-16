@@ -211,7 +211,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
         timeLabel: rel.label,
         studentName: stu?.full_name || 'Student',
         classLabel: i.class?.name || stu?.current_class?.name || 'Cohort',
-        summary: `Intervention (${i.status.replace('_', ' ')}): ${i.issue_description} • Owner: ${i.assigned_staff_name || 'Unassigned'}`,
+        summary: `Intervention (${(i.status || 'open').replace(/_/g, ' ')}): ${i.issue_description} • Owner: ${i.assigned_staff_name || 'Unassigned'}`,
         badgeText: i.status === 'verified' ? 'Verified' : 'Intervention',
         badgeStyle:
           i.status === 'verified'
@@ -231,7 +231,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
         timeLabel: rel.label,
         studentName: stu?.full_name || 'Student',
         classLabel: stu?.current_class?.name || 'Parent Care',
-        summary: `Parent ${f.feedback_type.replace('_', ' ')} (${f.channel}): ${f.content} • Owner: ${f.assigned_staff_name || 'Unassigned'}`,
+        summary: `Parent ${(f.feedback_type || 'inquiry').replace(/_/g, ' ')} (${f.channel || 'other'}): ${f.content} • Owner: ${f.assigned_staff_name || 'Unassigned'}`,
         badgeText: f.status === 'resolved' ? 'Resolved' : 'Open Feedback',
         badgeStyle:
           f.status === 'resolved'

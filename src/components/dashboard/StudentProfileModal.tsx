@@ -154,8 +154,8 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
   // Tuition calculation (never treat 1970-01-01 DB sentinel or blank as expired)
   const hasRealTuitionExpiry = Boolean(
     student?.tuition_expiry_date &&
-      student.tuition_expiry_date.trim() !== '' &&
-      !student.tuition_expiry_date.startsWith('1970-01-01')
+    student.tuition_expiry_date.trim() !== '' &&
+    !student.tuition_expiry_date.startsWith('1970-01-01')
   );
 
   const tuitionInfo = useMemo(() => {
@@ -236,18 +236,18 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
         secondaryContent: a.weaknesses ? `${'Areas for Growth'}: ${tDb(a.weaknesses)}` : undefined,
         statusBadge: a.has_academic_risk
           ? {
-              label: 'Academic Risk',
-              color: 'bg-rose-100 text-rose-800 border-rose-200',
-            }
+            label: 'Academic Risk',
+            color: 'bg-rose-100 text-rose-800 border-rose-200',
+          }
           : {
-              label: a.progress_status || ('On Track'),
-              color: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-            },
+            label: a.progress_status || ('On Track'),
+            color: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+          },
         metaBadge: a.progress_status
           ? {
-              label: a.progress_status,
-              color: a.progress_status === 'Needs Attention' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200',
-            }
+            label: a.progress_status,
+            color: a.progress_status === 'Needs Attention' ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200',
+          }
           : undefined,
         rawItem: a,
         actorName: a.assessed_by_name,
@@ -256,23 +256,28 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
 
     // 2. Parent Feedbacks & Call Logs
     feedbacks.forEach((f) => {
-      const channelLabel = f.channel.toUpperCase();
+      const channelLabel = (f.channel || 'other').toUpperCase();
+      const fbSubtitleParts = [
+        f.parent_name?.trim(),
+        f.parent_phone?.trim(),
+        `${'Staff'}: ${f.assigned_staff_name || 'HRT'}`,
+      ].filter(Boolean);
       events.push({
         id: `fb-${f.id}`,
         type: 'feedback',
         date: f.created_at ? f.created_at.split('T')[0] : f.due_date,
         title: `${'Parent Log Call / Feedback'} (${channelLabel})`,
-        subtitle: `${f.parent_name} • ${f.parent_phone} • ${'Staff'}: ${f.assigned_staff_name || 'HRT'}`,
+        subtitle: fbSubtitleParts.join(' • '),
         content: tDb(f.content),
         secondaryContent: f.resolution_notes ? `${'Resolution'}: ${tDb(f.resolution_notes)}` : undefined,
         statusBadge:
           f.status === 'resolved'
             ? { label: 'Resolved', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
             : f.status === 'in_progress'
-            ? { label: 'In Progress', color: 'bg-blue-100 text-blue-800 border-blue-200' }
-            : { label: 'Open / Pending', color: 'bg-amber-100 text-amber-800 border-amber-200' },
+              ? { label: 'In Progress', color: 'bg-blue-100 text-blue-800 border-blue-200' }
+              : { label: 'Open / Pending', color: 'bg-amber-100 text-amber-800 border-amber-200' },
         metaBadge: {
-          label: f.feedback_type.replace('_', ' ').toUpperCase(),
+          label: (f.feedback_type || 'inquiry').replace(/_/g, ' ').toUpperCase(),
           color: f.feedback_type === 'complaint' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-purple-100 text-purple-800 border-purple-200',
         },
         rawItem: f,
@@ -289,15 +294,14 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
         title: `${'Academic Intervention Plan'}`,
         subtitle: `${'Assigned to'}: ${i.assigned_staff_name || 'HRT'} • ${'Due'}: ${i.due_date}`,
         content: `${'Issue'}: ${tDb(i.issue_description)}`,
-        secondaryContent: `${'Action Plan'}: ${tDb(i.action_plan)}${
-          i.verification_notes ? ` | ${'Verification'}: ${tDb(i.verification_notes)}` : ''
-        }`,
+        secondaryContent: `${'Action Plan'}: ${tDb(i.action_plan)}${i.verification_notes ? ` | ${'Verification'}: ${tDb(i.verification_notes)}` : ''
+          }`,
         statusBadge:
           i.status === 'verified'
             ? { label: 'Verified by CM/HT', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
             : i.status === 'resolved'
-            ? { label: 'Resolved (Awaiting Verification)', color: 'bg-blue-100 text-blue-800 border-blue-200' }
-            : { label: 'Open Ticket', color: 'bg-rose-100 text-rose-800 border-rose-200' },
+              ? { label: 'Resolved (Awaiting Verification)', color: 'bg-blue-100 text-blue-800 border-blue-200' }
+              : { label: 'Open Ticket', color: 'bg-rose-100 text-rose-800 border-rose-200' },
         rawItem: i,
         actorName: i.assigned_staff_name,
       });
@@ -328,8 +332,18 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
         type: 'tutor',
         date: s.session_date,
         title: `${'Supplementary Tutor Session'}: ${tDb(s.title)}`,
-        subtitle: `${s.start_time} - ${s.end_time} • ${'Teacher'}: ${s.teacher_name || 'Lead Teacher'}`,
-        content: `${'Topic'}: ${tDb(s.topic)} • ${'Objective'}: ${tDb(s.target_objective)}`,
+        subtitle: [
+          s.start_time && s.end_time ? `${s.start_time} - ${s.end_time}` : s.start_time || '',
+          `${'Teacher'}: ${s.teacher_name || 'Lead Teacher'}`,
+        ]
+          .filter(Boolean)
+          .join(' • '),
+        content: [
+          s.topic ? `${'Topic'}: ${tDb(s.topic)}` : '',
+          s.target_objective ? `${'Objective'}: ${tDb(s.target_objective)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' • ') || undefined,
         secondaryContent: attendeeRecord?.teacher_feedback
           ? `${'Tutor Feedback'}: ${tDb(attendeeRecord.teacher_feedback)}`
           : undefined,
@@ -338,16 +352,16 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             attendeeRecord?.attendance_status === 'attended' || attendeeRecord?.attendance_status === 'present'
               ? ('Attended')
               : attendeeRecord?.attendance_status === 'absent'
-              ? ('Absent')
-              : attendeeRecord?.attendance_status === 'excused'
-              ? ('Excused')
-              : ('Scheduled'),
+                ? ('Absent')
+                : attendeeRecord?.attendance_status === 'excused'
+                  ? ('Excused')
+                  : ('Scheduled'),
           color:
             attendeeRecord?.attendance_status === 'attended' || attendeeRecord?.attendance_status === 'present'
               ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
               : attendeeRecord?.attendance_status === 'absent'
-              ? 'bg-rose-100 text-rose-800 border-rose-200'
-              : 'bg-blue-100 text-blue-800 border-blue-200',
+                ? 'bg-rose-100 text-rose-800 border-rose-200'
+                : 'bg-blue-100 text-blue-800 border-blue-200',
         },
         rawItem: s,
         actorName: s.teacher_name,
@@ -496,9 +510,8 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
     <div><span class="label">Teaching Team</span>Teacher: ${esc(student.assigned_teacher_name || student.current_class?.main_teacher_name)} • HRT: ${esc(student.assigned_hrt?.full_name || student.effective_hrt_name)}</div>
   </div>
   <h3>Latest Competency Assessment</h3>
-  ${
-    latestAssessment
-      ? `<table>
+  ${latestAssessment
+        ? `<table>
           <thead><tr><th>Period</th><th>Date</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
           <tbody><tr>
             <td>${esc(latestAssessment.period)}</td>
@@ -515,30 +528,29 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
           <div style="margin-top:6px"><strong>Areas to Develop:</strong> ${esc(latestAssessment.weaknesses || 'Continue regular practice at home.')}</div>
           <div style="margin-top:6px"><strong>Teacher Remarks:</strong> ${esc(latestAssessment.progress_notes || 'Good progress this period.')}</div>
         </div>`
-      : `<div class="note-box">No monthly assessment has been recorded yet for this student.</div>`
-  }
-  ${
-    assessments.length > 1
-      ? `<h3>Monthly Competency Progress Trend (Recent ${Math.min(6, assessments.length)} Evaluations)</h3>
+        : `<div class="note-box">No monthly assessment has been recorded yet for this student.</div>`
+      }
+  ${assessments.length > 1
+        ? `<h3>Monthly Competency Progress Trend (Recent ${Math.min(6, assessments.length)} Evaluations)</h3>
          <table>
            <thead><tr><th>Date</th><th>Period</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
            <tbody>${assessments
-             .slice(0, 6)
-             .reverse()
-             .map(
-               (a) =>
-                 `<tr><td>${esc(a.assessment_date)}</td><td>${esc(a.period)}</td><td>${esc(
-                   a.listening_level || a.listening_score
-                 )}</td><td>${esc(a.speaking_level || a.speaking_score)}</td><td>${esc(
-                   a.reading_level || a.reading_score
-                 )}</td><td>${esc(a.writing_level || a.writing_score)}</td><td><strong>${esc(
-                   a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'On Track')
-                 )}</strong></td></tr>`
-             )
-             .join('')}</tbody>
+          .slice(0, 6)
+          .reverse()
+          .map(
+            (a) =>
+              `<tr><td>${esc(a.assessment_date)}</td><td>${esc(a.period)}</td><td>${esc(
+                a.listening_level || a.listening_score
+              )}</td><td>${esc(a.speaking_level || a.speaking_score)}</td><td>${esc(
+                a.reading_level || a.reading_score
+              )}</td><td>${esc(a.writing_level || a.writing_score)}</td><td><strong>${esc(
+                a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'On Track')
+              )}</strong></td></tr>`
+          )
+          .join('')}</tbody>
          </table>`
-      : ''
-  }
+        : ''
+      }
   <h3>Supplementary Tutoring Summary</h3>
   <div class="note-box">${tutorSessions.length > 0 ? `${tutorSessions.length} supplementary tutoring session(s) logged.` : 'No supplementary sessions required at this time.'}</div>
   <div class="footer">
@@ -827,15 +839,15 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
                             ? score >= 4.5
                               ? 'Above Level'
                               : score < 3
-                              ? 'Below Level'
-                              : 'On Track'
+                                ? 'Below Level'
+                                : 'On Track'
                             : 'N/A');
                         const cls =
                           label === 'Below Level'
                             ? 'text-rose-700 font-semibold'
                             : label === 'Above Level'
-                            ? 'text-emerald-700 font-semibold'
-                            : 'text-slate-700';
+                              ? 'text-emerald-700 font-semibold'
+                              : 'text-slate-700';
                         return <span className={cls}>{label}</span>;
                       };
                       return (
@@ -888,55 +900,50 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                activeTab === 'all'
-                  ? 'bg-[#043264] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${activeTab === 'all'
+                ? 'bg-[#043264] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
             >
               {'All Activities (Log Call)'} ({unifiedTimeline.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('assessments')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                activeTab === 'assessments'
-                  ? 'bg-[#043264] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${activeTab === 'assessments'
+                ? 'bg-[#043264] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
             >
               {'4-Skill Assessments'} ({assessments.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('feedback')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                activeTab === 'feedback'
-                  ? 'bg-[#043264] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${activeTab === 'feedback'
+                ? 'bg-[#043264] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
             >
               {'Parent Feedback & Calls'} ({feedbacks.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('interventions')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                activeTab === 'interventions'
-                  ? 'bg-[#043264] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${activeTab === 'interventions'
+                ? 'bg-[#043264] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
             >
               {'Interventions & Tutor'} ({interventions.length + tutorSessions.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('history')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                activeTab === 'history'
-                  ? 'bg-[#043264] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${activeTab === 'history'
+                ? 'bg-[#043264] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
             >
               {'Enrollment & Tasks'} ({transfers.length + careTasks.length})
             </button>

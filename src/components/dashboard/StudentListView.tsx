@@ -962,6 +962,12 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
     return Math.max(1, Math.ceil(filteredStudents.length / pageSize));
   }, [filteredStudents.length, pageSize]);
 
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const paginatedStudents = useMemo(() => {
     if (pageSize <= 0) return filteredStudents;
     const safePage = Math.min(currentPage, totalPages);
@@ -1140,12 +1146,68 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
     try {
       setBulkImporting(true);
       const text = await file.text();
-      const res = parseDotbExport(text, 'PH', students);
+      let res = parseDotbExport(text, 'PH', students);
+
+      // Fallback for standard binary Excel (.xlsx / binary .xls) workbooks
+      if (res.students.length === 0 && /\.(xlsx|xls)$/i.test(file.name)) {
+        const XLSX = await import('xlsx');
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+        const firstSheetName = wb.SheetNames[0];
+        if (firstSheetName) {
+          const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheetName], { header: 1, raw: false });
+          const headerIdx = rows.findIndex((r) =>
+            Array.isArray(r) &&
+            r.some((c) => /student\s*name|full\s*name|họ\s*(và\s*)?tên/i.test(String(c || '')))
+          );
+          if (headerIdx >= 0) {
+            const headers = rows[headerIdx].map((c) => String(c || '').trim().toLowerCase());
+            const findCol = (re: RegExp) => headers.findIndex((h) => re.test(h));
+            const colClass = findCol(/class\s*name|^class$|lớp/);
+            const colName = findCol(/student\s*name|full\s*name|họ\s*(và\s*)?tên|tên\s*học/);
+            const colDob = findCol(/birth|dob|ngày\s*sinh/);
+            const colNick = findCol(/nick|english\s*name|tên\s*tiếng\s*anh|biệt\s*danh/);
+            const colStatus = findCol(/status|trạng\s*thái/);
+            const esc = (v: unknown) =>
+              String(v ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            let seq = 0;
+            const trs = rows
+              .slice(headerIdx + 1)
+              .map((r) => {
+                if (!Array.isArray(r)) return '';
+                const sName = colName >= 0 ? String(r[colName] ?? '').trim() : '';
+                if (!sName) return '';
+                seq++;
+                const cName = colClass >= 0 ? String(r[colClass] ?? '').trim() : 'Imported Cohort';
+                const dob = colDob >= 0 ? String(r[colDob] ?? '').trim() : '';
+                const nick = colNick >= 0 ? String(r[colNick] ?? '').trim() : '';
+                const st = colStatus >= 0 ? String(r[colStatus] ?? '').trim() : 'In Progress';
+                return `<tr><td>${seq}</td><td>${esc(cName)}</td><td>${esc(sName)}</td><td>Student</td><td>${esc(st)}</td><td>${esc(dob)}</td><td>${esc(nick)}</td><td>Excel</td></tr>`;
+              })
+              .filter(Boolean);
+            if (trs.length > 0) {
+              const parsedBinary = parseDotbExport(`<table>${trs.join('')}</table>`, 'PH', students);
+              if (parsedBinary.students.length > 0) res = parsedBinary;
+            }
+          } else {
+            const tsv = XLSX.utils.sheet_to_csv(wb.Sheets[firstSheetName], { FS: '\t' });
+            const parsedBinary = parseDotbExport(tsv, 'PH', students);
+            if (parsedBinary.students.length > 0) res = parsedBinary;
+          }
+        }
+      }
+
       setDotbResult(res);
       setBulkPreviewFilterClass('all');
       setActionMessage({
-        type: 'success',
-        text: `Extracted ${res.students.length} students (${res.totalNew} new, ${res.totalDuplicates} duplicates identified) across ${res.classes.length} cohorts from "${file.name}"!`,
+        type: res.students.length > 0 ? 'success' : 'error',
+        text:
+          res.students.length > 0
+            ? `Extracted ${res.students.length} students (${res.totalNew} new, ${res.totalDuplicates} duplicates identified) across ${res.classes.length} cohorts from "${file.name}"!`
+            : `No student rows could be extracted from "${file.name}". Please verify the file contains Class Name and Student Name columns.`,
       });
     } catch (err: any) {
       console.error('File parsing error:', err);

@@ -4273,6 +4273,30 @@ export const StudentService = {
         }
       }
 
+      // Cascade class rename into Cloud Staff Directory assigned_classes so teachers/HRTs stay synced
+      if (oldName && newName && newName !== oldName && (updatedClass?.branch_id || oldClass?.branch_id)) {
+        try {
+          const targetBranchId = updatedClass?.branch_id || oldClass?.branch_id;
+          const cloudDir = await this._loadCloudDirectoryStaff(targetBranchId);
+          let dirChanged = false;
+          const updatedDir = cloudDir.map((st) => {
+            if (!st.assigned_classes || !st.assigned_classes.includes(oldName)) return st;
+            dirChanged = true;
+            return {
+              ...st,
+              assigned_classes: Array.from(
+                new Set(st.assigned_classes.map((c) => (c === oldName ? newName : c)))
+              ),
+            };
+          });
+          if (dirChanged) {
+            await this._saveCloudDirectoryStaff(targetBranchId, updatedDir);
+          }
+        } catch {
+          // non-blocking
+        }
+      }
+
       return {
         updatedClass: enrichClassWithProfileNames(updatedClass || oldClass, profileNameMap),
         cascadedStudentsCount: cascadedCount,
@@ -5428,6 +5452,7 @@ export const StaffService = {
             p.status === 'inactive' &&
             (p.rejection_reason === 'E2E_TEST_CLEANUP' ||
               p.rejection_reason === 'PRE_LAUNCH_CLEANUP' ||
+              p.rejection_reason === 'DELETED_BY_ADMIN' ||
               String(p.email || '').includes('+e2e'))
           )
       );
@@ -5449,26 +5474,124 @@ export const StaffService = {
     password?: string;
   }): Promise<UserProfile> {
     if (realSupabase) {
-      const uid = 'u' + Math.random().toString(36).substring(2, 10) + '-' + Date.now().toString(36);
-      const { data: pData, error: pErr } = await realSupabase.from('profiles').insert({
-        id: uid,
-        email: payload.email,
-        full_name: payload.full_name,
-        phone: payload.phone || null,
-        preferred_branch_id: payload.branch_id,
-        system_role: payload.system_role,
-        status: 'active',
-      }).select().single();
-      if (pErr) throw pErr;
+      const cleanEmail = payload.email.trim().toLowerCase();
+      const cleanName = payload.full_name.trim();
+      const cleanPassword = (payload.password || '').trim() || 'Kapla@2026';
 
-      await realSupabase.from('branch_memberships').insert({
-        user_id: uid,
-        branch_id: payload.branch_id,
-        role: payload.role,
-        is_primary: true,
-        status: 'active',
+      if (!cleanEmail || !cleanName) {
+        throw new Error('Full name and email are required.');
+      }
+      if (cleanPassword.length < 6) {
+        throw new Error('Password must be at least 6 characters.');
+      }
+
+      // Use an isolated ephemeral Supabase client so signing up a new staff account
+      // does NOT overwrite or log out the currently signed-in Admin/CM session.
+      const ephemeralClient = createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+          storageKey: 'kapla_ephemeral_staff_create',
+        },
       });
-      return pData;
+
+      const { data: signUpData, error: signUpErr } = await ephemeralClient.auth.signUp({
+        email: cleanEmail,
+        password: cleanPassword,
+        options: {
+          data: {
+            full_name: cleanName,
+            phone: payload.phone?.trim() || '',
+            preferred_branch_id: payload.branch_id || null,
+          },
+        },
+      });
+
+      if (signUpErr) {
+        throw new Error(signUpErr.message || 'Could not create staff login account.');
+      }
+      const newUid = signUpData?.user?.id;
+      if (!newUid) {
+        throw new Error('Account registration did not return a user ID. Please check if this email already exists.');
+      }
+
+      // Wait briefly for the DB trigger (handle_new_user) to create the profiles row
+      let profileRow: UserProfile | null = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const { data: found } = await realSupabase
+          .from('profiles')
+          .select('*')
+          .eq('id', newUid)
+          .maybeSingle();
+        if (found) {
+          profileRow = found as UserProfile;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+
+      // Approve & assign branch role immediately using the Admin/CM's authenticated session
+      const { error: approveErr } = await realSupabase.rpc('approve_user_membership', {
+        p_target_user_id: newUid,
+        p_branch_id: payload.branch_id,
+        p_role: payload.role,
+        p_system_role: payload.system_role || 'staff',
+      });
+
+      if (approveErr) {
+        // Fallback direct update if RPC is unavailable
+        await realSupabase
+          .from('profiles')
+          .update({
+            full_name: cleanName,
+            phone: payload.phone?.trim() || null,
+            preferred_branch_id: payload.branch_id,
+            system_role: payload.system_role || 'staff',
+            status: 'active',
+            rejection_reason: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', newUid);
+
+        await realSupabase.from('branch_memberships').upsert(
+          {
+            user_id: newUid,
+            branch_id: payload.branch_id,
+            role: payload.role,
+            is_primary: true,
+            status: 'active',
+          },
+          { onConflict: 'user_id, branch_id' }
+        );
+      } else if (payload.phone?.trim()) {
+        // Persist optional phone number onto profile
+        await realSupabase
+          .from('profiles')
+          .update({ phone: payload.phone.trim(), updated_at: new Date().toISOString() })
+          .eq('id', newUid);
+      }
+
+      const { data: finalProfile } = await realSupabase
+        .from('profiles')
+        .select('*')
+        .eq('id', newUid)
+        .maybeSingle();
+
+      return (
+        (finalProfile as UserProfile) ||
+        profileRow || {
+          id: newUid,
+          email: cleanEmail,
+          full_name: cleanName,
+          phone: payload.phone?.trim() || null,
+          preferred_branch_id: payload.branch_id,
+          system_role: payload.system_role || 'staff',
+          status: 'active',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+      );
     }
     return MockStorageService.addStaff(payload);
   },
@@ -5501,6 +5624,13 @@ export const StaffService = {
       if (error) throw error;
 
       if (updates.role && updates.branch_id) {
+        // Ensure no duplicate primary branch memberships remain if user moved to a new branch
+        await realSupabase
+          .from('branch_memberships')
+          .update({ is_primary: false })
+          .eq('user_id', userId)
+          .neq('branch_id', updates.branch_id);
+
         await realSupabase
           .from('branch_memberships')
           .upsert({
@@ -5518,11 +5648,32 @@ export const StaffService = {
 
   async deleteStaff(userId: string): Promise<void> {
     if (realSupabase) {
-      // First clean up memberships
+      // First clean up branch memberships
       await realSupabase.from('branch_memberships').delete().eq('user_id', userId);
-      // Remove profile
-      const { error } = await realSupabase.from('profiles').delete().eq('id', userId);
-      if (error) throw error;
+      // Attempt hard delete on profiles; if RLS or FK constraints block it, soft-delete cleanly
+      const { data: deletedRows, error } = await realSupabase
+        .from('profiles')
+        .delete()
+        .eq('id', userId)
+        .select('id');
+
+      if (error || !deletedRows || deletedRows.length === 0) {
+        const { error: rpcErr } = await realSupabase.rpc('deactivate_user', {
+          p_target_user_id: userId,
+          p_reason: 'DELETED_BY_ADMIN',
+        });
+        if (rpcErr) {
+          const { error: updErr } = await realSupabase
+            .from('profiles')
+            .update({
+              status: 'inactive',
+              rejection_reason: 'DELETED_BY_ADMIN',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', userId);
+          if (updErr) throw updErr;
+        }
+      }
       return;
     }
     MockStorageService.deleteStaff(userId);
@@ -6172,35 +6323,90 @@ export const RenewalService = {
 
   async updateRecord(id: string, updates: Partial<RenewalRecord>): Promise<void> {
     if (realSupabase) {
-      const dbUpdates: any = { ...updates, updated_at: new Date().toISOString() };
+      const nowIso = new Date().toISOString();
+      const dbUpdates: any = { ...updates, updated_at: nowIso };
       delete dbUpdates.student;
       delete dbUpdates.branch;
       delete dbUpdates.assigned_hrt;
       delete dbUpdates.days_remaining;
       delete dbUpdates.assigned_hrt_name;
 
-      const { data: updatedRec, error } = await realSupabase
-        .from('renewal_tracking')
-        .update(dbUpdates)
-        .eq('id', id)
-        .select('id, student_id, status, new_expiry_date, current_expiry_date')
-        .single();
-      if (error) throw error;
+      let resolvedStudentId: string | undefined;
+      let resolvedNewExpiry: string | undefined;
+
+      if (id.startsWith('stu-sync-')) {
+        // Synthetic cross-role record generated from students.tuition_expiry_date
+        const studentId = id.slice('stu-sync-'.length);
+        resolvedStudentId = studentId;
+        resolvedNewExpiry = updates.new_expiry_date;
+
+        // Check if a real renewal_tracking row already exists for this student
+        const { data: existingRow } = await realSupabase
+          .from('renewal_tracking')
+          .select('id, student_id, new_expiry_date')
+          .eq('student_id', studentId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (existingRow?.id) {
+          const { error: updErr } = await realSupabase
+            .from('renewal_tracking')
+            .update(dbUpdates)
+            .eq('id', existingRow.id);
+          if (updErr) {
+            // Non-blocking if RLS restricts HRT; still sync students.tuition_expiry_date below
+          }
+        } else {
+          const { data: stuRow } = await realSupabase
+            .from('students')
+            .select('id, branch_id, tuition_expiry_date, assigned_hrt_id')
+            .eq('id', studentId)
+            .maybeSingle();
+          if (stuRow) {
+            const exp = updates.current_expiry_date || stuRow.tuition_expiry_date;
+            const daysRemaining = exp
+              ? Math.ceil((new Date(exp).getTime() - new Date().getTime()) / 86400000)
+              : 30;
+            const riskLevel: RenewalRisk = daysRemaining <= 14 ? 'high' : daysRemaining <= 30 ? 'medium' : 'low';
+            await realSupabase.from('renewal_tracking').insert({
+              student_id: stuRow.id,
+              branch_id: stuRow.branch_id,
+              current_expiry_date: exp,
+              risk_level: updates.risk_level || riskLevel,
+              status: updates.status || 'monitoring',
+              contact_count: updates.contact_count ?? 0,
+              assigned_hrt_id: stuRow.assigned_hrt_id || null,
+              ...dbUpdates,
+            });
+          }
+        }
+      } else {
+        const { data: updatedRec, error } = await realSupabase
+          .from('renewal_tracking')
+          .update(dbUpdates)
+          .eq('id', id)
+          .select('id, student_id, status, new_expiry_date, current_expiry_date')
+          .single();
+        if (error) throw error;
+        resolvedStudentId = updatedRec?.student_id;
+        resolvedNewExpiry = updatedRec?.new_expiry_date;
+      }
 
       // Cross-page sync: when renewed with a new expiry date, update students.tuition_expiry_date
       const syncedExpiry =
-        updates.status === 'renewed' && (updates.new_expiry_date || updatedRec?.new_expiry_date)
-          ? updates.new_expiry_date || updatedRec?.new_expiry_date
+        updates.status === 'renewed' && (updates.new_expiry_date || resolvedNewExpiry)
+          ? updates.new_expiry_date || resolvedNewExpiry
           : updates.current_expiry_date;
-      if (updatedRec?.student_id && syncedExpiry) {
+      if (resolvedStudentId && syncedExpiry) {
         try {
           await realSupabase
             .from('students')
             .update({
               tuition_expiry_date: syncedExpiry,
-              updated_at: new Date().toISOString(),
+              updated_at: nowIso,
             })
-            .eq('id', updatedRec.student_id);
+            .eq('id', resolvedStudentId);
         } catch {
           // non-blocking
         }

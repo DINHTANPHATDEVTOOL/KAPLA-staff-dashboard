@@ -34,7 +34,10 @@ export const SupplementaryView: React.FC = () => {
   const isCM = activeRole === 'CM';
   const isHT = activeRole === 'Head Teacher' || (activeRole as string) === 'HT';
   const isHRT = activeRole === 'HRT';
-  const isTeacher = activeRole === 'Main Teacher' || activeRole === 'Supplementary Teacher';
+  const isTeacher =
+    activeRole === 'Main Teacher' ||
+    activeRole === 'Supplementary Teacher' ||
+    activeRole === 'TA';
   const canScheduleSupplementary = isSysAdmin || isCM || isHT || isHRT || isTeacher;
 
   const STATUS_CONFIG: Record<SessionStatus, { label: string; color: string; badge: string }> = useMemo(() => ({
