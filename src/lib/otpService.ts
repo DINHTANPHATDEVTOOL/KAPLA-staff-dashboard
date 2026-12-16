@@ -3,7 +3,7 @@
 // Official Dispatcher: kapladashboard@gmail.com (Google SMTP)
 // ==============================================================================
 
-import { MockStorageService, EmailNotificationService } from './supabase';
+import { MockStorageService, EmailNotificationService, realSupabase } from './supabase';
 import { buildKaplaEmailHtml } from './emailTemplate';
 
 export interface PendingRegistration {
@@ -48,10 +48,28 @@ export const RegistrationOtpService = {
   }): Promise<{ success: boolean; error?: string; otpPreview?: string; networkDelivered?: boolean; networkStatusDetail?: string }> {
     const cleanEmail = payload.email.trim().toLowerCase();
 
-    // Check if email already registered
-    const profiles = MockStorageService.getProfiles();
-    if (profiles.some((p) => p.email.toLowerCase() === cleanEmail)) {
-      return { success: false, error: 'This email is already registered in the system. Please sign in instead.' };
+    // Check if email already registered (Cloud DB in production; MockStorage only in offline mock mode)
+    if (realSupabase) {
+      const { data: existingProfile } = await realSupabase
+        .from('profiles')
+        .select('id, status, rejection_reason')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+
+      const isCleanedGhost =
+        existingProfile?.status === 'inactive' &&
+        (existingProfile.rejection_reason === 'PRE_LAUNCH_CLEANUP' ||
+          existingProfile.rejection_reason === 'E2E_TEST_CLEANUP' ||
+          existingProfile.rejection_reason === 'DELETED_BY_ADMIN');
+
+      if (existingProfile && !isCleanedGhost) {
+        return { success: false, error: 'This email is already registered in the system. Please sign in instead.' };
+      }
+    } else {
+      const profiles = MockStorageService.getProfiles();
+      if (profiles.some((p) => p.email.toLowerCase() === cleanEmail)) {
+        return { success: false, error: 'This email is already registered in the system. Please sign in instead.' };
+      }
     }
 
     // Generate random 6-digit OTP
@@ -86,12 +104,12 @@ export const RegistrationOtpService = {
       text: `Thank you for registering an internal staff account on the KAPLA Operations Portal.\n\nPlease use the one-time security passcode (OTP) below to authenticate and activate your staff account. Once verified, your registration profile will be forwarded to the Center Manager (CM) for campus onboarding and role authorization.`,
     });
 
-    // Record in local outbox
+    // Record redacted entry in outbox (never log plaintext OTP)
     EmailNotificationService.dispatchAutomatedEmail({
       title: `Registration Verification OTP: ${payload.fullName.trim()} (${cleanEmail})`,
-      actionType: 'test',
+      actionType: 'otp',
       recipients: [cleanEmail],
-      content: `Registration OTP [${otp}] dispatched to verify new staff account creation for ${cleanEmail}. Valid for 10 minutes.`,
+      content: `Registration OTP (••••••) dispatched to verify new staff account creation for ${cleanEmail}. Valid for 10 minutes.`,
     });
 
     let networkDelivered = false;
