@@ -1,5 +1,4 @@
 import nodemailer from 'nodemailer';
-import { buildKaplaEmailHtml } from '../src/lib/emailTemplate';
 
 const SENDER_EMAIL = process.env.GMAIL_USER || 'kapladashboard@gmail.com';
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || 'dewjkuyquwhopahu';
@@ -18,6 +17,52 @@ const transporter = nodemailer.createTransport({
     pass: GMAIL_APP_PASSWORD,
   },
 });
+
+function buildFallbackEmailHtml(params: {
+  title: string;
+  text: string;
+  otpCode?: string;
+  userName?: string;
+  actionUrl?: string;
+  actionButtonText?: string;
+}): string {
+  const esc = (s: string) =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  const otpBlock = params.otpCode
+    ? `<div style="margin:20px 0;padding:16px;background:#f0f6ff;border:1px solid #bfdbfe;border-radius:10px;text-align:center;">
+         <div style="font-size:12px;color:#475569;text-transform:uppercase;letter-spacing:1px;">Verification Code (OTP)</div>
+         <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#043264;margin-top:6px;">${esc(params.otpCode)}</div>
+       </div>`
+    : '';
+  const btnBlock = params.actionUrl
+    ? `<div style="margin:24px 0;text-align:center;">
+         <a href="${esc(params.actionUrl)}" style="display:inline-block;padding:12px 24px;background:#043264;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">${esc(params.actionButtonText || 'Open KAPLA Portal')}</a>
+       </div>`
+    : '';
+  return `<!doctype html>
+<html>
+<body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <div style="max-width:580px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+    <div style="background:#043264;color:#ffffff;padding:20px 24px;">
+      <div style="font-size:18px;font-weight:800;letter-spacing:0.5px;">KAPLA OPERATIONS PORTAL</div>
+      <div style="font-size:13px;opacity:0.85;margin-top:4px;">${esc(params.title)}</div>
+    </div>
+    <div style="padding:24px;font-size:14px;line-height:1.6;">
+      ${params.userName ? `<p style="margin-top:0;">Hello <strong>${esc(params.userName)}</strong>,</p>` : ''}
+      <p style="white-space:pre-line;">${esc(params.text)}</p>
+      ${otpBlock}
+      ${btnBlock}
+    </div>
+    <div style="padding:14px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+      KAPLA Educational Operations • Automated Notification (no-reply@kapla.io.vn)
+    </div>
+  </div>
+</body>
+</html>`;
+}
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -54,11 +99,8 @@ export default async function handler(req: any, res: any) {
       provider,
       resendApiKey,
       resendSender,
-      actionType,
-      turnaround,
       otpCode,
       userName,
-      applicantInfo,
       actionUrl,
       actionButtonText,
     } = data;
@@ -88,17 +130,11 @@ export default async function handler(req: any, res: any) {
 
     const emailHtml =
       html ||
-      buildKaplaEmailHtml({
-        subject: emailSubject,
+      buildFallbackEmailHtml({
         title: title || emailSubject,
         text: emailText,
-        actionType: actionType || 'test',
-        recipients: cleanedRecipients,
-        turnaround,
         otpCode,
         userName,
-        senderAddress: fromAddress,
-        applicantInfo,
         actionUrl,
         actionButtonText,
       });
