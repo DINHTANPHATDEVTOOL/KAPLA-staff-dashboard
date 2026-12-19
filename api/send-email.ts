@@ -69,11 +69,12 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method === 'GET') {
+    const activeSender = process.env.RESEND_FROM || 'Portal Notifications <no-reply@dashboardphamhung.io.vn>';
     return res.status(200).json({
       status: 'online',
       service: 'KAPLA Transactional Email Engine',
-      domain: 'kapla.io.vn',
-      sender: 'KAPLA Operations <no-reply@kapla.io.vn>',
+      domain: 'dashboardphamhung.io.vn',
+      sender: activeSender,
       providers: ['resend', 'gmail_smtp'],
     });
   }
@@ -118,10 +119,16 @@ export default async function handler(req: any, res: any) {
       cleanedRecipients.push(SENDER_EMAIL);
     }
 
-    const emailSubject = subject || title || '[KAPLA Notification] Staff Operations Alert';
+    const emailSubject = subject || title || 'Staff Portal Operations Alert';
     const emailText =
-      text || (html ? html.replace(/<[^>]+>/g, '') : 'Automated notification from KAPLA Operations Dashboard');
-    const fromAddress = resendSender || process.env.RESEND_FROM || 'KAPLA Operations <no-reply@kapla.io.vn>';
+      text || (html ? html.replace(/<[^>]+>/g, '') : 'Automated notification from Staff Operations Portal');
+    // Prioritize server-side RESEND_FROM env var so domain changes apply globally without client overrides
+    const fromAddress =
+      process.env.RESEND_FROM ||
+      (resendSender && !String(resendSender).includes('kapla.io.vn') ? resendSender : '') ||
+      'Portal Notifications <no-reply@dashboardphamhung.io.vn>';
+    const fromEmailMatch = fromAddress.match(emailRegex);
+    const alignedReplyTo = fromEmailMatch ? fromEmailMatch[1] : 'no-reply@dashboardphamhung.io.vn';
 
     const emailHtml =
       html ||
@@ -152,7 +159,7 @@ export default async function handler(req: any, res: any) {
             subject: emailSubject,
             html: emailHtml,
             text: emailText,
-            reply_to: 'no-reply@kapla.io.vn',
+            reply_to: alignedReplyTo,
           }),
         });
 

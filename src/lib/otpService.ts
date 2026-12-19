@@ -128,15 +128,14 @@ export const RegistrationOtpService = {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             to: cleanEmail,
-            subject: `[KAPLA Security] Your Staff Registration Verification Code: ${otp}`,
+            subject: `Staff Portal Verification Code: ${otp}`,
             title: `Registration OTP: ${cleanEmail}`,
             html: emailHtml,
-            text: `Hello ${payload.fullName}, your KAPLA staff verification OTP code is: ${otp}. Valid for 10 minutes.`,
+            text: `Hello ${payload.fullName}, your Staff Portal registration verification code is: ${otp}. Valid for 10 minutes.`,
             actionType: 'otp',
             otpCode: otp,
             userName: payload.fullName.trim(),
             provider: 'resend',
-            resendSender: 'KAPLA Operations <no-reply@kapla.io.vn>',
           }),
         });
 
