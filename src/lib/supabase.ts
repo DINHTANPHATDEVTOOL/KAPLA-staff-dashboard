@@ -6720,9 +6720,9 @@ export const EmailNotificationService = {
         }
       }
       const fallbackCfg: Partial<SystemConfig> = {
-        email_provider: 'gmail_smtp',
-        sender_email: this.SENDER_EMAIL,
-        resend_sender: 'KAPLA Operations <no-reply@kapla.io.vn>',
+        email_provider: 'resend',
+        sender_email: 'no-reply@maisonmipa.io.vn',
+        resend_sender: 'Portal Notifications <no-reply@maisonmipa.io.vn>',
       };
       cachedCloudEmailConfig = fallbackCfg;
       return fallbackCfg;

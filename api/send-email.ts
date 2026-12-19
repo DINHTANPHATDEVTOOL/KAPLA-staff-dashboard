@@ -141,8 +141,8 @@ export default async function handler(req: any, res: any) {
         actionButtonText,
       });
 
-    // 1. Transactional API Dispatch (Resend: no-reply@kapla.io.vn)
-    const effectiveResendKey = resendApiKey || process.env.RESEND_API_KEY || '';
+    // 1. Transactional API Dispatch (Resend — always prioritize Vercel server env vars)
+    const effectiveResendKey = process.env.RESEND_API_KEY || resendApiKey || '';
     const isResendTarget = (provider === 'resend' || !provider || !!process.env.RESEND_API_KEY) && !!effectiveResendKey;
 
     if (isResendTarget) {
