@@ -132,9 +132,11 @@ export const RegistrationOtpService = {
             title: `Registration OTP: ${cleanEmail}`,
             html: emailHtml,
             text: `Hello ${payload.fullName}, your KAPLA staff verification OTP code is: ${otp}. Valid for 10 minutes.`,
-            actionType: 'test',
+            actionType: 'otp',
             otpCode: otp,
             userName: payload.fullName.trim(),
+            provider: 'resend',
+            resendSender: 'KAPLA Operations <no-reply@kapla.io.vn>',
           }),
         });
 

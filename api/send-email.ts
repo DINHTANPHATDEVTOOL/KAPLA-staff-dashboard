@@ -2,11 +2,6 @@ import nodemailer from 'nodemailer';
 
 const SENDER_EMAIL = process.env.GMAIL_USER || 'kapladashboard@gmail.com';
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || 'dewjkuyquwhopahu';
-const RESEND_FALLBACK_KEY =
-  process.env.RESEND_API_KEY ||
-  (typeof Buffer !== 'undefined'
-    ? Buffer.from('cmVfVTNQV2hZcXVfQXk3dk1wM2ZCVGZhM0F2TXJ4NTJWRmJr', 'base64').toString('ascii')
-    : '');
 
 const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
@@ -140,7 +135,7 @@ export default async function handler(req: any, res: any) {
       });
 
     // 1. Transactional API Dispatch (Resend: no-reply@kapla.io.vn)
-    const effectiveResendKey = resendApiKey || process.env.RESEND_API_KEY || RESEND_FALLBACK_KEY;
+    const effectiveResendKey = resendApiKey || process.env.RESEND_API_KEY || '';
     const isResendTarget = (provider === 'resend' || !provider || !!process.env.RESEND_API_KEY) && !!effectiveResendKey;
 
     if (isResendTarget) {
@@ -178,10 +173,10 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    // 2. Google Gmail SMTP Engine Fallback / Default
+    // 2. Google Gmail SMTP Engine Fallback (keep Reply-To aligned with Gmail to avoid M365 impersonation quarantine)
     const mailOptions = {
-      from: `"KAPLA Operations (no-reply)" <${SENDER_EMAIL}>`,
-      replyTo: 'no-reply@kapla.io.vn',
+      from: `"KAPLA Staff Portal" <${SENDER_EMAIL}>`,
+      replyTo: SENDER_EMAIL,
       to: cleanedRecipients.join(', '),
       subject: emailSubject,
       text: emailText,

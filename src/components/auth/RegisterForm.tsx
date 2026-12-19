@@ -109,7 +109,7 @@ export const RegisterForm: React.FC = () => {
       setResendCooldown(60);
       setCanResend(false);
       if (res.networkDelivered) {
-        setSuccessNotice(`Verification code dispatched to ${email.trim()} via Google SMTP (kapladashboard@gmail.com).`);
+        setSuccessNotice(`Verification code dispatched to ${email.trim()} via KAPLA Mail Service (no-reply@kapla.io.vn).`);
       } else {
         setSuccessNotice(
           `Verification code generated: [${res.otpPreview}]. (Network notice: ${res.networkStatusDetail || 'Serverless function offline'} — you can enter [${res.otpPreview}] directly to verify).`
@@ -218,7 +218,7 @@ export const RegisterForm: React.FC = () => {
               <span className="font-semibold">{t('auth.workflowLabel', 'Real Email OTP Verification:')}</span>{' '}
               {t(
                 'auth.workflowDesc',
-                'Upon entering your information, a real 6-digit OTP code will be sent to your work email via kapladashboard@gmail.com.'
+                'Upon entering your information, a 6-digit OTP verification code will be sent to your work email from no-reply@kapla.io.vn.'
               )}
             </div>
           </div>
@@ -364,7 +364,7 @@ export const RegisterForm: React.FC = () => {
             {submitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Sending OTP via kapladashboard@gmail.com...</span>
+                <span>Sending verification OTP...</span>
               </>
             ) : (
               <>
@@ -415,7 +415,7 @@ export const RegisterForm: React.FC = () => {
             <div className="font-mono text-sm font-bold text-[#043264]">{email}</div>
             <div className="text-[11px] text-slate-500 flex items-center justify-center gap-1.5 pt-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Official Sender: <strong className="font-mono">kapladashboard@gmail.com</strong></span>
+              <span>Official Sender: <strong className="font-mono">no-reply@kapla.io.vn</strong></span>
             </div>
           </div>
 
@@ -438,7 +438,7 @@ export const RegisterForm: React.FC = () => {
               />
             </div>
             <p className="text-[11px] text-slate-400 text-center mt-1.5">
-              Check your inbox (or spam folder) for the email sent from <strong>kapladashboard@gmail.com</strong>.
+              Check your inbox (or spam folder) for the email sent from <strong>no-reply@kapla.io.vn</strong>.
             </p>
           </div>
 
