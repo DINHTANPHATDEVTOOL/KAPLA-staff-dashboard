@@ -14,7 +14,7 @@ import {
   BespokeCloseIcon,
 } from '../common/CustomIcons';
 import { DashboardNavSection, Student, ClassRoom, StaffDirectoryItem } from '../../types';
-import { PasswordOtpService } from '../../lib/supabase';
+import { PasswordOtpService, InAppNotification } from '../../lib/supabase';
 
 export interface OperationalAlertSummary {
   pendingApprovals: number;
@@ -31,6 +31,8 @@ interface TopBarProps {
   refreshing?: boolean;
   onNavigate?: (section: DashboardNavSection) => void;
   alertSummary?: OperationalAlertSummary;
+  inAppNotifications?: InAppNotification[];
+  onMarkAllNotificationsRead?: () => void;
   canViewStaffApprovals?: boolean;
   searchStudents?: Student[];
   searchClasses?: ClassRoom[];
@@ -46,6 +48,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   refreshing = false,
   onNavigate,
   alertSummary,
+  inAppNotifications = [],
+  onMarkAllNotificationsRead,
   canViewStaffApprovals = false,
   searchStudents = [],
   searchClasses = [],
@@ -67,6 +71,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsTab, setAlertsTab] = useState<'notifications' | 'worklist'>('notifications');
+  const [desktopNotifPerm, setDesktopNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
   const [globalQuery, setGlobalQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -580,61 +588,196 @@ export const TopBar: React.FC<TopBarProps> = ({
           {isSystemAdmin ? 'System Admin' : activeRole || 'Staff'}
         </div>
 
-        {/* Live Operational Alerts Bell */}
+        {/* Live In-App Notification Center & Operational Alerts Bell */}
         {onNavigate && (
           <div className="relative">
-            <button
-              type="button"
-              onClick={() => setAlertsOpen(!alertsOpen)}
-              title="Operational Alerts"
-              className="relative h-8 w-8 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-            >
-              <BespokeBellIcon className="w-4 h-4" />
-              {totalAlertsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#043264] text-white text-[10px] font-bold flex items-center justify-center">
-                  {totalAlertsCount > 99 ? '99+' : totalAlertsCount}
-                </span>
-              )}
-            </button>
+            {(() => {
+              const unreadNotifCount = inAppNotifications.filter((n) => !n.read).length;
+              const badgeCount = unreadNotifCount > 0 ? unreadNotifCount : totalAlertsCount;
+              const formatRelativeTime = (iso: string) => {
+                const diffMs = Date.now() - new Date(iso).getTime();
+                const mins = Math.max(0, Math.floor(diffMs / 60000));
+                if (mins < 1) return 'Just now';
+                if (mins < 60) return `${mins}m ago`;
+                const hrs = Math.floor(mins / 60);
+                if (hrs < 24) return `${hrs}h ago`;
+                return `${Math.floor(hrs / 24)}d ago`;
+              };
+              const categoryDot = (cat: InAppNotification['category']) => {
+                switch (cat) {
+                  case 'staff_approval': return 'bg-blue-600';
+                  case 'renewal': return 'bg-rose-600';
+                  case 'feedback': return 'bg-amber-500';
+                  case 'intervention': return 'bg-red-600';
+                  case 'reminder': return 'bg-emerald-600';
+                  default: return 'bg-slate-500';
+                }
+              };
+              const handleEnableDesktopNotif = async () => {
+                if (typeof window === 'undefined' || !('Notification' in window)) return;
+                try {
+                  const res = await Notification.requestPermission();
+                  setDesktopNotifPerm(res);
+                } catch {
+                  // ignore
+                }
+              };
 
-            {alertsOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setAlertsOpen(false)} />
-                <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40">
-                  <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900">Operational Worklist</span>
-                    <span className="text-[11px] text-slate-500">{totalAlertsCount} active</span>
-                  </div>
-                  {alertItems.length === 0 ? (
-                    <div className="px-4 py-5 text-center text-xs text-slate-500">
-                      All campus queues are clear.
-                    </div>
-                  ) : (
-                    <div className="py-1 divide-y divide-slate-100">
-                      {alertItems.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            onNavigate(item.id);
-                            setAlertsOpen(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2 text-slate-700 font-medium">
-                            <span className={`w-1.5 h-1.5 rounded-full ${item.dotClass}`} />
-                            {item.label}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[11px] font-semibold">
-                            {item.count}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setAlertsOpen(!alertsOpen)}
+                    title="Notifications & Operational Worklist"
+                    className="relative h-8 w-8 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <BespokeBellIcon className="w-4 h-4" />
+                    {badgeCount > 0 && (
+                      <span
+                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${
+                          unreadNotifCount > 0 ? 'bg-rose-600' : 'bg-[#043264]'
+                        }`}
+                      >
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {alertsOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setAlertsOpen(false)} />
+                      <div className="absolute right-0 mt-1.5 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
+                        {/* Header & Tabs */}
+                        <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-100 bg-slate-50/70">
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <span className="text-xs font-bold text-slate-900">Notification Center</span>
+                            <div className="flex items-center gap-2">
+                              {desktopNotifPerm === 'default' && (
+                                <button
+                                  type="button"
+                                  onClick={handleEnableDesktopNotif}
+                                  className="text-[11px] font-semibold text-[#026fd7] hover:underline cursor-pointer"
+                                >
+                                  Enable Desktop
+                                </button>
+                              )}
+                              {unreadNotifCount > 0 && onMarkAllNotificationsRead && (
+                                <button
+                                  type="button"
+                                  onClick={onMarkAllNotificationsRead}
+                                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                  Mark all read
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setAlertsTab('notifications')}
+                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                                alertsTab === 'notifications'
+                                  ? 'bg-[#043264] text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : `(${inAppNotifications.length})`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAlertsTab('worklist')}
+                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                                alertsTab === 'worklist'
+                                  ? 'bg-[#043264] text-white'
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              Worklist ({totalAlertsCount})
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Tab 1: Live Web Notifications Feed */}
+                        {alertsTab === 'notifications' && (
+                          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                            {inAppNotifications.length === 0 ? (
+                              <div className="px-4 py-8 text-center text-xs text-slate-500">
+                                No notifications yet. Live campus alerts will appear here in real time.
+                              </div>
+                            ) : (
+                              inAppNotifications.map((notif) => (
+                                <button
+                                  key={notif.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (!notif.read && onMarkAllNotificationsRead) {
+                                      onMarkAllNotificationsRead();
+                                    }
+                                    onNavigate(notif.targetSection);
+                                    setAlertsOpen(false);
+                                  }}
+                                  className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-2.5 ${
+                                    !notif.read ? 'bg-blue-50/40' : 'bg-white'
+                                  }`}
+                                >
+                                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${categoryDot(notif.category)}`} />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className={`text-xs truncate ${!notif.read ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                                        {notif.title}
+                                      </span>
+                                      <span className="text-[10px] text-slate-400 shrink-0">
+                                        {formatRelativeTime(notif.createdAt)}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
+                                      {notif.message}
+                                    </p>
+                                  </div>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        )}
+
+                        {/* Tab 2: Operational Worklist Counts */}
+                        {alertsTab === 'worklist' && (
+                          alertItems.length === 0 ? (
+                            <div className="px-4 py-6 text-center text-xs text-slate-500">
+                              All campus queues are clear.
+                            </div>
+                          ) : (
+                            <div className="py-1 divide-y divide-slate-100">
+                              {alertItems.map((item) => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onNavigate(item.id);
+                                    setAlertsOpen(false);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-slate-50 flex items-center justify-between transition-colors cursor-pointer"
+                                >
+                                  <span className="flex items-center gap-2 text-slate-700 font-medium">
+                                    <span className={`w-1.5 h-1.5 rounded-full ${item.dotClass}`} />
+                                    {item.label}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[11px] font-semibold">
+                                    {item.count}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    </>
                   )}
-                </div>
-              </>
-            )}
+                </>
+              );
+            })()}
           </div>
         )}
 

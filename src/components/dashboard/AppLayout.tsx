@@ -2,7 +2,7 @@
 // KAPLA Staff Dashboard — AppLayout (Dashboard Container)
 // ==============================================================================
 
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { Sidebar } from './Sidebar';
 import { TopBar, OperationalAlertSummary } from './TopBar';
 import { OverviewView } from './OverviewView';
@@ -16,6 +16,8 @@ import {
   StudentService,
   FeedbackService,
   InterventionService,
+  InAppNotificationService,
+  InAppNotification,
 } from '../../lib/supabase';
 import {
   SECTION_TO_PATH,
@@ -88,6 +90,11 @@ export const AppLayout: React.FC = () => {
   const [quickSearchStaff, setQuickSearchStaff] = useState<StaffDirectoryItem[]>([]);
   const [quickProfileStudent, setQuickProfileStudent] = useState<Student | null>(null);
   const [initialStudentClassFilter, setInitialStudentClassFilter] = useState<string | null>(null);
+  const [inAppNotifications, setInAppNotifications] = useState<InAppNotification[]>([]);
+  const [liveToast, setLiveToast] = useState<InAppNotification | null>(null);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifBootstrappedRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isSysAdmin = profile?.system_role === 'system_admin';
   const isCM = activeRole === 'CM';
@@ -146,17 +153,51 @@ export const AppLayout: React.FC = () => {
       setPendingCount(pendingApprovals);
 
       const branchId = currentBranch?.id;
-      const [stuList, clsList, staffList, fbList, intList, taskList] = await Promise.all([
+      const [stuList, clsList, staffList, fbList, intList, taskList, notifList] = await Promise.all([
         StudentService.getStudents(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
         StudentService.getClasses(branchId),
         StudentService.getStaffList(branchId),
         FeedbackService.getFeedbacks(branchId),
         InterventionService.getInterventions(branchId),
         StudentService.getCareTasks(branchId, profile?.id, isSysAdmin, canManageStaffAndClasses),
+        InAppNotificationService.getNotifications({
+          branchId,
+          userEmail: profile?.email,
+          isManager: canManageStaffAndClasses,
+        }),
       ]);
       setQuickSearchStudents(stuList);
       setQuickSearchClasses(clsList);
       setQuickSearchStaff(staffList);
+      setInAppNotifications(notifList);
+
+      // Detect newly arrived unread notifications after initial load -> show Live Web Toast + Desktop Notification
+      if (!notifBootstrappedRef.current) {
+        notifBootstrappedRef.current = true;
+        notifList.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      } else {
+        const brandNew = notifList.find((n) => !n.read && !seenNotifIdsRef.current.has(n.id));
+        notifList.forEach((n) => seenNotifIdsRef.current.add(n.id));
+        if (brandNew) {
+          setLiveToast(brandNew);
+          if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = setTimeout(() => setLiveToast(null), 6500);
+          if (
+            typeof window !== 'undefined' &&
+            'Notification' in window &&
+            Notification.permission === 'granted'
+          ) {
+            try {
+              new Notification(brandNew.title, {
+                body: brandNew.message.slice(0, 140),
+                icon: '/favicon.png',
+              });
+            } catch {
+              // ignore browser notification errors
+            }
+          }
+        }
+      }
 
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -188,9 +229,15 @@ export const AppLayout: React.FC = () => {
       subscribeToTableChanges('interventions', checkOperationalCounts),
       subscribeToTableChanges('student_tasks', checkOperationalCounts),
       subscribeToTableChanges('renewal_tracking', checkOperationalCounts),
+      subscribeToTableChanges('supplementary_sessions', checkOperationalCounts),
     ];
     return () => unsubs.forEach((u) => u());
   }, [activeSection, currentBranch?.id, profile?.id, isSysAdmin, canManageStaffAndClasses]);
+
+  const handleMarkAllNotificationsRead = async () => {
+    await InAppNotificationService.markAllAsRead();
+    setInAppNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -223,6 +270,8 @@ export const AppLayout: React.FC = () => {
           refreshing={refreshing}
           onNavigate={setActiveSection}
           alertSummary={alertSummary}
+          inAppNotifications={inAppNotifications}
+          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           canViewStaffApprovals={canManageStaffAndClasses}
           searchStudents={quickSearchStudents}
           searchClasses={quickSearchClasses}
@@ -305,6 +354,39 @@ export const AppLayout: React.FC = () => {
           </Suspense>
         </main>
       </div>
+
+      {/* Real-Time In-App Notification Toast */}
+      {liveToast && (
+        <div className="fixed bottom-5 right-5 z-50 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 flex items-start gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="w-2.5 h-2.5 rounded-full bg-[#026fd7] mt-1.5 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#026fd7]">
+              New Portal Notification
+            </p>
+            <p className="text-xs font-bold text-slate-900 mt-0.5 line-clamp-1">{liveToast.title}</p>
+            <p className="text-xs text-slate-600 mt-1 line-clamp-2 leading-relaxed">{liveToast.message}</p>
+            <div className="flex items-center gap-2 mt-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection(liveToast.targetSection);
+                  setLiveToast(null);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[#043264] hover:bg-[#012147] text-white text-[11px] font-semibold cursor-pointer transition-colors"
+              >
+                Open Now
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveToast(null)}
+                className="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-100 text-[11px] font-medium cursor-pointer transition-colors"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Quick Search Student Profile Modal */}
       <StudentProfileModal

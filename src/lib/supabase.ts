@@ -6721,8 +6721,8 @@ export const EmailNotificationService = {
       }
       const fallbackCfg: Partial<SystemConfig> = {
         email_provider: 'resend',
-        sender_email: 'no-reply@maisonmipa.io.vn',
-        resend_sender: 'Portal Notifications <no-reply@maisonmipa.io.vn>',
+        sender_email: 'no-reply@kapla.io.vn',
+        resend_sender: 'KAPLA Operations <no-reply@kapla.io.vn>',
       };
       cachedCloudEmailConfig = fallbackCfg;
       return fallbackCfg;
@@ -7402,5 +7402,159 @@ export const PasswordOtpService = {
     }
 
     return { success: true };
+  },
+};
+
+// ==============================================================================
+// InAppNotificationService: 100% Cloud DB Realtime Web Notification Center
+// ==============================================================================
+// Aggregates all operational alerts (automated notifications, reminders, renewals,
+// feedback, interventions, and pending staff approvals) directly in the web portal,
+// with Cloud-persisted read state in Supabase Auth user_metadata (zero localStorage).
+
+export interface InAppNotification {
+  id: string;
+  title: string;
+  message: string;
+  category: 'staff_approval' | 'renewal' | 'feedback' | 'intervention' | 'care_task' | 'reminder' | 'system';
+  targetSection:
+    | 'overview'
+    | 'students'
+    | 'assessments'
+    | 'interventions'
+    | 'supplementary'
+    | 'care_tasks'
+    | 'feedback'
+    | 'renewal'
+    | 'branches_classes'
+    | 'automated_emails'
+    | 'staff_roles'
+    | 'logs';
+  createdAt: string;
+  read: boolean;
+}
+
+function mapActionToNotificationMeta(
+  actionType?: string,
+  title?: string
+): Pick<InAppNotification, 'category' | 'targetSection'> {
+  const act = String(actionType || '').toLowerCase();
+  const ttl = String(title || '').toLowerCase();
+
+  if (act.includes('onboarding') || act.includes('registration') || ttl.includes('registration') || ttl.includes('onboarding') || ttl.includes('approval')) {
+    return { category: 'staff_approval', targetSection: 'staff_roles' };
+  }
+  if (act.includes('renewal') || act.includes('tuition') || ttl.includes('tuition') || ttl.includes('renewal')) {
+    return { category: 'renewal', targetSection: 'renewal' };
+  }
+  if (act.includes('feedback') || ttl.includes('feedback') || ttl.includes('parent')) {
+    return { category: 'feedback', targetSection: 'feedback' };
+  }
+  if (act.includes('intervention') || ttl.includes('intervention') || ttl.includes('academic risk')) {
+    return { category: 'intervention', targetSection: 'interventions' };
+  }
+  if (act.includes('reminder') || act.includes('care') || ttl.includes('reminder') || ttl.includes('appointment')) {
+    return { category: 'reminder', targetSection: 'care_tasks' };
+  }
+  return { category: 'system', targetSection: 'automated_emails' };
+}
+
+export const InAppNotificationService = {
+  async getLastReadAt(): Promise<number> {
+    if (realSupabase && (await hasActiveCloudSession())) {
+      try {
+        const { data } = await realSupabase.auth.getUser();
+        const ts = Number(data?.user?.user_metadata?.kapla_notif_read_at || 0);
+        return Number.isFinite(ts) ? ts : 0;
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  },
+
+  async markAllAsRead(): Promise<number> {
+    const now = Date.now();
+    if (realSupabase && (await hasActiveCloudSession())) {
+      try {
+        await realSupabase.auth.updateUser({
+          data: { kapla_notif_read_at: now },
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+    return now;
+  },
+
+  async getNotifications(params: {
+    branchId?: string;
+    userEmail?: string;
+    isManager?: boolean;
+  }): Promise<InAppNotification[]> {
+    const cleanEmail = (params.userEmail || '').trim().toLowerCase();
+    const [lastReadAt, cloudLogs] = await Promise.all([
+      this.getLastReadAt(),
+      EmailNotificationService.fetchCloudEmailLogs(params.branchId),
+    ]);
+
+    const items: InAppNotification[] = [];
+
+    for (const log of cloudLogs) {
+      const act = String(log.action_type || log.actionType || '').toLowerCase();
+      // Never expose private OTP audit logs in the general notification bell
+      if (act === 'otp' || String(log.title || '').toLowerCase().includes('otp')) continue;
+
+      const recipients = (log.recipients || []).map((r) => String(r || '').trim().toLowerCase());
+      const isRecipient = Boolean(cleanEmail && recipients.some((r) => r.includes(cleanEmail)));
+      if (!isRecipient && !params.isManager) continue;
+
+      const createdAt = log.dispatched_at || new Date().toISOString();
+      const createdMs = new Date(createdAt).getTime() || 0;
+      const meta = mapActionToNotificationMeta(act, log.title);
+
+      items.push({
+        id: log.id,
+        title: log.title || 'KAPLA Operations Alert',
+        message: log.content || 'New operational update recorded.',
+        category: meta.category,
+        targetSection: meta.targetSection,
+        createdAt,
+        read: lastReadAt > 0 ? createdMs <= lastReadAt : false,
+      });
+    }
+
+    // Include live pending staff registrations directly for Managers (CM/Admin/HT/SOO)
+    if (params.isManager && realSupabase) {
+      try {
+        const { data: pendingProfiles } = await realSupabase
+          .from('profiles')
+          .select('id, full_name, email, created_at')
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false })
+          .limit(10);
+
+        for (const p of pendingProfiles || []) {
+          const createdAt = p.created_at || new Date().toISOString();
+          const createdMs = new Date(createdAt).getTime() || 0;
+          items.push({
+            id: `pending-staff-${p.id}`,
+            title: `Pending Staff Approval: ${p.full_name}`,
+            message: `${p.email} registered and is awaiting campus role assignment.`,
+            category: 'staff_approval',
+            targetSection: 'staff_roles',
+            createdAt,
+            read: lastReadAt > 0 ? createdMs <= lastReadAt : false,
+          });
+        }
+      } catch {
+        // non-blocking
+      }
+    }
+
+    // Sort newest first & cap at 30 recent items
+    return items
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 30);
   },
 };
