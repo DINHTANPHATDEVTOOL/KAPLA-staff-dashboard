@@ -24,6 +24,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AuthLayout } from './AuthLayout';
 import { RegistrationOtpService } from '../../lib/otpService';
+import { realSupabase } from '../../lib/supabase';
+
+// Feature toggle: set to `true` to re-enable 6-digit Email OTP verification during registration
+const REQUIRE_REGISTRATION_EMAIL_OTP = false;
 
 export const RegisterForm: React.FC = () => {
   const { signUp, availableBranches, setAuthScreen } = useAuth();
@@ -92,6 +96,41 @@ export const RegisterForm: React.FC = () => {
 
     setSubmitting(true);
     try {
+      if (!REQUIRE_REGISTRATION_EMAIL_OTP) {
+        // Direct registration -> Pending Approval (CM/Admin approves in Staff & Permissions)
+        const cleanEmail = email.trim().toLowerCase();
+        if (realSupabase) {
+          const { data: existingProfile } = await realSupabase
+            .from('profiles')
+            .select('id, status, rejection_reason')
+            .ilike('email', cleanEmail)
+            .maybeSingle();
+
+          const isCleanedGhost =
+            existingProfile?.status === 'inactive' &&
+            (existingProfile.rejection_reason === 'PRE_LAUNCH_CLEANUP' ||
+              existingProfile.rejection_reason === 'E2E_TEST_CLEANUP' ||
+              existingProfile.rejection_reason === 'DELETED_BY_ADMIN');
+
+          if (existingProfile && !isCleanedGhost) {
+            setFormError('This email is already registered in the system. Please sign in instead.');
+            return;
+          }
+        }
+
+        const res = await signUp(
+          fullName.trim(),
+          cleanEmail,
+          password,
+          phone?.trim() || undefined,
+          preferredBranchId || undefined
+        );
+        if (!res.success && res.error) {
+          setFormError(res.error);
+        }
+        return;
+      }
+
       const res = await RegistrationOtpService.generateAndSendOtp({
         fullName,
         email,
@@ -215,10 +254,19 @@ export const RegisterForm: React.FC = () => {
           <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs text-blue-900 flex items-start gap-2.5">
             <Info className="w-4 h-4 shrink-0 text-blue-600 mt-0.5" />
             <div className="leading-relaxed">
-              <span className="font-semibold">{t('auth.workflowLabel', 'Real Email OTP Verification:')}</span>{' '}
-              {t(
-                'auth.workflowDesc',
-                'Upon entering your information, a 6-digit OTP verification code will be sent to your work email from no-reply@kapla.io.vn.'
+              {REQUIRE_REGISTRATION_EMAIL_OTP ? (
+                <>
+                  <span className="font-semibold">{t('auth.workflowLabel', 'Real Email OTP Verification:')}</span>{' '}
+                  {t(
+                    'auth.workflowDesc',
+                    'Upon entering your information, a 6-digit OTP verification code will be sent to your work email from no-reply@kapla.io.vn.'
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold">Internal Approval Workflow:</span>{' '}
+                  Newly registered accounts remain pending until a Center Manager (CM) or System Admin reviews your profile and assigns your campus role.
+                </>
               )}
             </div>
           </div>
@@ -355,7 +403,7 @@ export const RegisterForm: React.FC = () => {
             </div>
           </div>
 
-          {/* Submit -> Send OTP */}
+          {/* Submit -> Direct Registration or Send OTP */}
           <button
             type="submit"
             disabled={submitting}
@@ -364,12 +412,17 @@ export const RegisterForm: React.FC = () => {
             {submitting ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Sending verification OTP...</span>
+                <span>{REQUIRE_REGISTRATION_EMAIL_OTP ? 'Sending verification OTP...' : 'Submitting registration...'}</span>
               </>
-            ) : (
+            ) : REQUIRE_REGISTRATION_EMAIL_OTP ? (
               <>
                 <Send className="w-4 h-4" />
                 <span>Continue & Send Verification OTP</span>
+              </>
+            ) : (
+              <>
+                <UserPlus className="w-4 h-4" />
+                <span>Submit Registration for Approval</span>
               </>
             )}
           </button>
