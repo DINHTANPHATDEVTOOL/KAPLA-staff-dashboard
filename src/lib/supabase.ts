@@ -3866,7 +3866,7 @@ function normalizeSupabaseStudentRow(s: any, profileNameMap?: Map<string, string
   const { teacherId: parsedTeacherId, teacherName: parsedTeacherName } = extractTeacherFromNotes(s.notes);
   const assignedTeacherName = s.assigned_teacher_name || parsedTeacherName;
   const assignedTeacherId = s.assigned_teacher_id || parsedTeacherId;
-  const tuitionExpiry = s.tuition_expiry_date === '1970-01-01' ? '' : (s.tuition_expiry_date || '');
+  const tuitionExpiry = String(s.tuition_expiry_date || '').startsWith('1970-01-01') ? '' : (s.tuition_expiry_date || '');
   const enrichedClass = enrichClassWithProfileNames(s.current_class, profileNameMap);
   const classDefaultHrtName = enrichedClass?.default_hrt_name;
   const classDefaultTeacherName = enrichedClass?.main_teacher_name;
@@ -5062,6 +5062,7 @@ export const StudentService = {
       if (error) throw error;
       return {
         ...data,
+        student: sanitizeJoinedStudent(data.student),
         task_type: task.task_type,
         notes: cleanedNotes || undefined,
       };
@@ -5687,15 +5688,7 @@ export const StaffService = {
 
 function sanitizeJoinedStudent(stu: any): any {
   if (!stu) return stu;
-  const rawExpiry = stu.tuition_expiry_date ? String(stu.tuition_expiry_date) : '';
-  const cleanExpiry = rawExpiry.startsWith('1970-01-01') ? '' : rawExpiry;
-  const nickMatch = (stu.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
-  const nickname = stu.nickname || (nickMatch ? nickMatch[1].trim() : undefined);
-  return {
-    ...stu,
-    nickname,
-    tuition_expiry_date: cleanExpiry,
-  };
+  return normalizeSupabaseStudentRow(stu);
 }
 
 export const AssessmentService = {
@@ -5721,6 +5714,7 @@ export const AssessmentService = {
           .map((a: any) => ({
             ...a,
             student: sanitizeJoinedStudent(a.student),
+            class: enrichClassWithProfileNames(a.class),
             assessed_by_name: a.assessor?.full_name || 'Teacher',
           }));
       }
@@ -5772,7 +5766,11 @@ export const AssessmentService = {
       }
 
       if (res.error) throw res.error;
-      return res.data;
+      return {
+        ...res.data,
+        student: sanitizeJoinedStudent(res.data?.student),
+        class: enrichClassWithProfileNames(res.data?.class),
+      };
     }
     return MockStorageService.addAssessment(payload);
   },
@@ -5856,6 +5854,7 @@ export const AssessmentService = {
       return {
         ...res.data,
         student: sanitizeJoinedStudent(res.data?.student),
+        class: enrichClassWithProfileNames(res.data?.class),
       };
     }
 
@@ -5895,6 +5894,7 @@ export const InterventionService = {
           return {
             ...i,
             student: sanitizeJoinedStudent(i.student),
+            class: enrichClassWithProfileNames(i.class),
             action_plan: parsedStaff.cleanText || i.action_plan,
             assigned_staff_name: i.assigned_staff?.full_name || parsedStaff.staffName || 'Unassigned',
             verified_by_name: i.verifier?.full_name,
@@ -5956,6 +5956,8 @@ export const InterventionService = {
       const parsedStaff = extractAssignedStaffFromText(data.action_plan);
       return {
         ...data,
+        student: sanitizeJoinedStudent(data.student),
+        class: enrichClassWithProfileNames(data.class),
         action_plan: parsedStaff.cleanText || data.action_plan,
         assigned_staff_name: payload.assigned_staff_name || parsedStaff.staffName || 'Unassigned',
       };
@@ -6084,6 +6086,7 @@ export const FeedbackService = {
       const parsedStaff = extractAssignedStaffFromText(data.content);
       return {
         ...data,
+        student: sanitizeJoinedStudent(data.student),
         content: parsedStaff.cleanText || data.content,
         assigned_staff_name: payload.assigned_staff_name || parsedStaff.staffName || 'Unassigned',
       };
@@ -6149,6 +6152,7 @@ export const SupplementaryService = {
             const parsedStaff = extractAssignedStaffFromText(s.notes);
             return {
               ...s,
+              class: enrichClassWithProfileNames(s.class),
               attendees: (s.attendees || []).map((a: any) => ({
                 ...a,
                 student: sanitizeJoinedStudent(a.student),
