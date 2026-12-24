@@ -573,6 +573,7 @@ export const StaffApprovalView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 text-slate-500 font-semibold border-b border-slate-200">
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-5">{'Full Name'}</th>
                     <th className="py-3 px-4">{'Work Email'}</th>
                     <th className="py-3 px-4">{'Phone Number'}</th>
@@ -582,11 +583,14 @@ export const StaffApprovalView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pendingUsers.map((u) => {
+                  {pendingUsers.map((u, idx) => {
                     const prefBranch = availableBranches.find((b) => b.id === u.preferred_branch_id);
                     return (
                       <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3.5 px-5 font-semibold text-slate-900">
+                        <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
                           {u.full_name}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-slate-700">
@@ -716,6 +720,7 @@ export const StaffApprovalView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 text-slate-500 font-semibold border-b border-slate-200">
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-5">{'Staff Member'}</th>
                     <th className="py-3 px-4">{'Email & Contact'}</th>
                     <th className="py-3 px-4">{'Campus & Role'}</th>
@@ -727,8 +732,11 @@ export const StaffApprovalView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activeStaffList.map((staff) => (
+                  {activeStaffList.map((staff, idx) => (
                     <tr key={staff.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {idx + 1}
+                      </td>
                       <td className="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
                         {staff.full_name}
                       </td>
@@ -859,6 +867,7 @@ export const StaffApprovalView: React.FC = () => {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 text-slate-500 font-semibold border-b border-slate-200">
+                  <th className="py-3 px-3 text-center w-11">No.</th>
                   <th className="py-3 px-5">{'Timestamp'}</th>
                   <th className="py-3 px-4">{'Actor'}</th>
                   <th className="py-3 px-4">{'Action'}</th>
@@ -868,8 +877,11 @@ export const StaffApprovalView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {auditLogs.map((log) => (
+                {auditLogs.map((log, idx) => (
                   <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                      {idx + 1}
+                    </td>
                     <td className="py-3 px-5 font-mono text-slate-500 whitespace-nowrap">
                       {new Date(log.created_at).toLocaleString('en-US')}
                     </td>

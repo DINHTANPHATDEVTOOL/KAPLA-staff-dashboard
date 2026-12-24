@@ -1026,6 +1026,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                         className="rounded border-slate-300 text-[#043264] focus:ring-[#043264]"
                       />
                     </th>
+                    <th className="py-2.5 px-2.5 text-center w-11">No.</th>
                     <th className="py-2.5 px-3">Student</th>
                     <th className="py-2.5 px-2">Listening</th>
                     <th className="py-2.5 px-2">Speaking</th>
@@ -1036,7 +1037,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {batchClassStudents.map((stu) => {
+                  {batchClassStudents.map((stu, idx) => {
                     const row = batchRows[stu.id];
                     if (!row) return null;
                     const alreadyDone = evaluatedStudentIdsForBatchMonth.has(stu.id);
@@ -1064,6 +1065,9 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                             }
                             className="rounded border-slate-300 text-[#043264] focus:ring-[#043264]"
                           />
+                        </td>
+                        <td className="py-2.5 px-2.5 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                          {idx + 1}
                         </td>
                         <td className="py-2.5 px-3">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1199,6 +1203,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
                   <tr>
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-4">Student ID &amp; Name</th>
                     <th className="py-3 px-4">Class &amp; Level</th>
                     <th className="py-3 px-4">Parent Contact</th>
@@ -1208,8 +1213,11 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pendingStudents.map((s) => (
+                  {pendingStudents.map((s, idx) => (
                     <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {idx + 1}
+                      </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-nowrap">
@@ -1305,6 +1313,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
                   <tr>
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-4">{'Date'}</th>
                     <th className="py-3 px-4">{'Student'}</th>
                     <th className="py-3 px-4">{'Class & Level'}</th>
@@ -1317,12 +1326,15 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredAssessments.map((a) => {
+                  {filteredAssessments.map((a, idx) => {
                     const prog = a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'Improved');
                     const studentObj = a.student || students.find((s) => s.id === a.student_id);
 
                     return (
                       <tr key={a.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-3 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                          {idx + 1}
+                        </td>
                         {/* Date */}
                         <td className="py-3 px-4 font-mono text-slate-700 whitespace-nowrap">
                           {a.assessment_date}

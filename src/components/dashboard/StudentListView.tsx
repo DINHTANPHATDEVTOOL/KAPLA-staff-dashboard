@@ -2593,6 +2593,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       />
                     </th>
                   )}
+                  <th className="py-3 px-2.5 text-center w-11">No.</th>
                   <th className="py-3 px-3">Student ID &amp; Name</th>
                   <th className="py-3 px-2.5">Class &amp; Level</th>
                   <th className="py-3 px-2.5">Parent &amp; CRM</th>
@@ -2604,7 +2605,8 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {paginatedStudents.map((student) => {
+                {paginatedStudents.map((student, idx) => {
+                  const rowNo = (currentPage - 1) * pageSize + idx + 1;
                   const tuition = getTuitionStatus(student.tuition_expiry_date);
                   const isSpecificHrt = Boolean(student.assigned_hrt_id);
                   const isSpecificTeacher = Boolean(student.assigned_teacher_name);
@@ -2632,6 +2634,11 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                           />
                         </td>
                       )}
+
+                      {/* Row Number */}
+                      <td className="py-3 px-2.5 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {rowNo}
+                      </td>
 
                       {/* Student Info — Clickable to open Student Profile & Logcall */}
                       <td className="py-3 px-3 whitespace-nowrap">

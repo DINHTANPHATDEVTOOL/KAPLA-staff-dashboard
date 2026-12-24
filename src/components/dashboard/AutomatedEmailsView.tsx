@@ -656,6 +656,7 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
               <tr>
+                <th className="py-3 px-3 text-center w-11">No.</th>
                 <th className="py-3 px-4">Dispatched Time</th>
                 <th className="py-3 px-4">Sender</th>
                 <th className="py-3 px-4">Subject & Details</th>
@@ -668,21 +669,24 @@ export const AutomatedEmailsView: React.FC<AutomatedEmailsViewProps> = ({ onNavi
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-500">
                     Loading dispatch outbox...
                   </td>
                 </tr>
               ) : filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     No automated email records found matching current filter.
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => {
+                filteredLogs.map((log, idx) => {
                   const badge = getActionBadge(log.action_type);
                   return (
                     <tr key={log.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {idx + 1}
+                      </td>
                       {/* Time */}
                       <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         {new Date(log.dispatched_at).toLocaleString('en-US', {

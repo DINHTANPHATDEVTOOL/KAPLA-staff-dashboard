@@ -545,6 +545,7 @@ export const RenewalView: React.FC = () => {
           <table className="w-full text-left text-sm text-slate-700">
             <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200">
               <tr>
+                <th className="px-3 py-3 text-center w-11">No.</th>
                 <th className="px-4 py-3">{'Student & Cohort'}</th>
                 <th className="px-4 py-3">{'Tuition Expiry'}</th>
                 <th className="px-4 py-3">{'Days Remaining'}</th>
@@ -558,18 +559,18 @@ export const RenewalView: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-500 text-sm">
+                  <td colSpan={9} className="p-8 text-center text-slate-500 text-sm">
                     {'Loading renewal records...'}
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-12 text-center text-slate-500 text-sm">
+                  <td colSpan={9} className="p-12 text-center text-slate-500 text-sm">
                     {'No students found due for tuition renewal.'}
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((r) => {
+                filteredRecords.map((r, idx) => {
                   const statusCfg = getStatusConfig(language)[r.status] || getStatusConfig(language).monitoring;
                   const riskCfg = getRiskConfig(language)[r.risk_level] || getRiskConfig(language).medium;
                   const isUrgent = r.days_remaining <= 7 && r.status !== 'renewed';
@@ -578,6 +579,9 @@ export const RenewalView: React.FC = () => {
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-3 py-3 text-center font-mono text-xs font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {idx + 1}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center gap-1.5 flex-nowrap">
                           <span className="font-semibold text-slate-900 whitespace-nowrap">{r.student?.full_name}</span>

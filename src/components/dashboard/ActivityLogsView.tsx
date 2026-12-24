@@ -202,7 +202,8 @@ export const ActivityLogsView: React.FC = () => {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200 uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-5">'Timestamp'</th>
+                <th className="py-3 px-3 text-center w-11">No.</th>
+                <th className="py-3 px-5">Timestamp</th>
                 <th className="py-3 px-4">{'Operator'}</th>
                 <th className="py-3 px-4">{'Action'}</th>
                 <th className="py-3 px-4">{'Target Account'}</th>
@@ -214,19 +215,22 @@ export const ActivityLogsView: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500 text-sm">
+                  <td colSpan={8} className="p-8 text-center text-slate-500 text-sm">
                     {'Loading activity logs...'}
                   </td>
                 </tr>
               ) : filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-12 text-center text-slate-500 text-sm">
+                  <td colSpan={8} className="p-12 text-center text-slate-500 text-sm">
                     {'No operational logs found.'}
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => (
+                filteredLogs.map((log, idx) => (
                   <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                      {idx + 1}
+                    </td>
                     <td className="py-3.5 px-5 font-mono text-slate-500 whitespace-nowrap">
                       {new Date(log.created_at).toLocaleString('en-US')}
                     </td>

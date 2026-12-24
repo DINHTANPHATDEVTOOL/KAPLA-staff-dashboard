@@ -650,6 +650,7 @@ export const BranchesClassesView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-5">Full Name</th>
                     <th className="py-3 px-4">Role</th>
                     <th className="py-3 px-4">Email</th>
@@ -659,9 +660,12 @@ export const BranchesClassesView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredStaff.map((staff) => (
+                  {filteredStaff.map((staff, idx) => (
                     <tr key={staff.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3.5 px-5 font-bold text-slate-900">
+                      <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3.5 px-5 font-bold text-slate-900 whitespace-nowrap">
                         {staff.full_name}
                       </td>
                       <td className="py-3.5 px-4">
@@ -822,6 +826,7 @@ export const BranchesClassesView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                    <th className="py-3 px-3 text-center w-11">No.</th>
                     <th className="py-3 px-5">Class Code / Name</th>
                     <th className="py-3 px-4">Level</th>
                     <th className="py-3 px-4">Main Teacher</th>
@@ -831,14 +836,17 @@ export const BranchesClassesView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredClasses.map((cls) => {
+                  {filteredClasses.map((cls, idx) => {
                     const hrtOrTa = [cls.default_hrt_name, cls.ta_name]
                       .filter(Boolean)
                       .join(' / ');
 
                     return (
                       <tr key={cls.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3.5 px-5 font-bold text-slate-900 font-mono">
+                        <td className="py-3.5 px-3 text-center font-mono text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+                          {idx + 1}
+                        </td>
+                        <td className="py-3.5 px-5 font-bold text-slate-900 font-mono whitespace-nowrap">
                           {cls.name}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-[#043264]">
