@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#012147] text-slate-200 w-60 xl:w-64 shrink-0 select-none border-r border-white/10">
       {/* Brand Header */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
+      <div className="h-16 shrink-0 px-5 flex items-center justify-between border-b border-white/10">
         <button
           type="button"
           onClick={() => {
@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Footer Profile & Sign Out */}
-      <div className="p-3 border-t border-white/10 bg-[#001937]">
+      <div className="p-3 shrink-0 border-t border-white/10 bg-[#001937]">
         <div className="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg bg-white/5">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-md bg-white/15 text-white font-bold text-xs flex items-center justify-center shrink-0">
@@ -199,7 +199,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-      <aside className="hidden lg:block shrink-0">{sidebarContent}</aside>
+      <aside className="hidden lg:block shrink-0 sticky top-0 h-screen self-start z-30">{sidebarContent}</aside>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={onCloseMobile} />
