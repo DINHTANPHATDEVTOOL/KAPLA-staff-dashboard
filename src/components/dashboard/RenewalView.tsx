@@ -278,8 +278,9 @@ export const RenewalView: React.FC = () => {
     const warning = records.filter(
       (r) => r.days_remaining <= config.tuition_warning_days_threshold && r.status !== 'renewed'
     ).length;
+    const within30d = records.filter((r) => r.days_remaining <= 30 && r.status !== 'renewed').length;
     const renewed = records.filter((r) => r.status === 'renewed').length;
-    return { total, urgent, warning, renewed };
+    return { total, urgent, warning, within30d, renewed };
   }, [records, config.tuition_warning_days_threshold]);
 
   return (
@@ -465,7 +466,9 @@ export const RenewalView: React.FC = () => {
             <span className="text-2xl font-bold text-slate-900 tabular-nums">{stats.warning}</span>
             {stats.warning > 0 && <span className="w-2 h-2 rounded-full bg-amber-500" />}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Approaching deadline</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            {`Approaching deadline • ${stats.within30d} within 30d`}
+          </div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200">

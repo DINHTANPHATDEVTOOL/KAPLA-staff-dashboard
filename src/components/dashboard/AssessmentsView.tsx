@@ -1365,8 +1365,8 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
 
                         {/* Class */}
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-medium text-slate-800">{a.class?.name || 'PH-Starters-01'}</div>
-                          <div className="text-[11px] text-slate-500">{a.class?.level || 'Starters'}</div>
+                          <div className="font-medium text-slate-800">{a.class?.name || studentObj?.current_class?.name || 'Unassigned'}</div>
+                          <div className="text-[11px] text-slate-500">{a.class?.level || studentObj?.current_class?.level || '—'}</div>
                         </td>
 
                         {/* Term */}
@@ -1418,7 +1418,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
 
                         {/* Assessed By */}
                         <td className="py-3 px-4 whitespace-nowrap text-slate-600">
-                          {a.assessed_by_name || 'Minh'}
+                          {a.assessed_by_name || 'Academic Team'}
                         </td>
 
                         {/* Actions */}
@@ -1521,7 +1521,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                             </span>
                           )}
                           <span className="text-[11px] text-slate-500 font-mono">
-                            ({a.class?.name || ('Class')})
+                            ({a.class?.name || studentObj?.current_class?.name || 'Unassigned'})
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">

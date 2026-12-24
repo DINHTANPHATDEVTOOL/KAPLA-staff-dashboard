@@ -162,10 +162,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
     const pendingEvalInScope = Math.max(0, students.length - evaluatedInScope);
     const evalRate = students.length > 0 ? Math.round((evaluatedInScope / students.length) * 100) : 0;
 
+    // Unified Academic Risk count (matches Student Records & Assessments):
+    // union of students whose latest assessment has_academic_risk === true OR have open/in_progress intervention tickets
+    const latestAssessByStudent = new Map<string, StudentAssessment>();
+    assessments.forEach((a) => {
+      const prev = latestAssessByStudent.get(a.student_id);
+      if (!prev || (a.assessment_date || '') >= (prev.assessment_date || '')) {
+        latestAssessByStudent.set(a.student_id, a);
+      }
+    });
+    const academicRiskStudentIds = new Set<string>();
+    latestAssessByStudent.forEach((a, stuId) => {
+      if (a.has_academic_risk) academicRiskStudentIds.add(stuId);
+    });
+    openInterventions.forEach((i) => {
+      if (i.student_id) academicRiskStudentIds.add(i.student_id);
+    });
+
     return {
       totalStudents: students.length,
       activeCohorts: classes.length,
       openInterventionsCount: openInterventions.length,
+      academicRiskCount: academicRiskStudentIds.size,
       awaitingVerifyCount: awaitingVerifyInterventions.length,
       openFeedbacksCount: openFeedbacks.length,
       resolvedFeedbacksCount: resolvedFeedbacks.length,
@@ -632,23 +650,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="font-display text-2xl font-bold text-slate-900 tabular-nums">
-              {loading ? '—' : metrics.openInterventionsCount}
+              {loading ? '—' : metrics.academicRiskCount}
             </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  metrics.openInterventionsCount > 0 ? 'bg-amber-500' : 'bg-emerald-500'
+                  metrics.academicRiskCount > 0 ? 'bg-rose-500' : 'bg-emerald-500'
                 }`}
               />
               {metrics.awaitingVerifyCount > 0
                 ? `${metrics.awaitingVerifyCount} awaiting sign-off`
-                : metrics.openInterventionsCount === 0
+                : metrics.academicRiskCount === 0
                   ? 'All clear'
-                  : 'In progress'}
+                  : metrics.openInterventionsCount > 0
+                    ? 'In progress'
+                    : 'Needs intervention'}
             </span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>{`${interventions.length} total ticket(s)`}</span>
+            <span>{`${metrics.openInterventionsCount} open ticket(s) • ${interventions.length} total`}</span>
             <BespokeArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#043264] transition-colors" />
           </div>
         </div>
