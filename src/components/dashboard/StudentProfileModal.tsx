@@ -30,6 +30,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   Student,
   StudentAssessment,
@@ -83,6 +84,7 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
   onOpenIntervention,
 }) => {
   const { language, tDb } = useLanguage();
+  const { currentBranch } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>('all');
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -467,97 +469,972 @@ export const StudentProfileModal: React.FC<StudentProfileModalProps> = ({
 
   const handlePrintPdfReport = () => {
     if (!student) return;
-    const win = window.open('', '_blank', 'width=860,height=920');
+    const win = window.open('', '_blank', 'width=920,height=980');
     if (!win) return;
-    const esc = (v?: string | number) =>
+
+    const origin = window.location.origin;
+    const logoUrl = `${origin}/assets/kapla-logo-color.png`;
+    const campusName = currentBranch?.name || 'KAPLA English System';
+    const generatedDate = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const reportRef = `RPT-${(student.student_code || 'STU').replace(/[^A-Za-z0-9-]/g, '')}-${new Date()
+      .toISOString()
+      .slice(0, 7)
+      .replace('-', '')}`;
+
+    const esc = (v?: string | number | null) =>
       String(v ?? '—')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const resolveSkillMeta = (level?: SkillCompetencyLevel, score?: number) => {
+      let resolved = level;
+      if (!resolved && typeof score === 'number' && !Number.isNaN(score)) {
+        if (score >= 4.0) resolved = 'Above Level';
+        else if (score >= 3.0) resolved = 'On Track';
+        else resolved = 'Below Level';
+      }
+      const label = resolved || 'On Track';
+      const numericScore =
+        typeof score === 'number' && !Number.isNaN(score)
+          ? score
+          : label === 'Above Level'
+            ? 4.5
+            : label === 'On Track'
+              ? 3.5
+              : label === 'Below Level'
+                ? 2.2
+                : 0;
+      const pct = Math.max(0, Math.min(100, Math.round((numericScore / 5) * 100)));
+
+      if (label === 'Above Level') {
+        return {
+          label,
+          scoreText: typeof score === 'number' ? `${score.toFixed(1)} / 5.0` : 'Exceeds Standard',
+          pct,
+          badgeBg: '#eff6ff',
+          badgeColor: '#1d4ed8',
+          badgeBorder: '#bfdbfe',
+          barColor: '#2563eb',
+        };
+      }
+      if (label === 'Below Level') {
+        return {
+          label,
+          scoreText: typeof score === 'number' ? `${score.toFixed(1)} / 5.0` : 'Needs Support',
+          pct,
+          badgeBg: '#fff1f2',
+          badgeColor: '#be123c',
+          badgeBorder: '#fecdd3',
+          barColor: '#e11d48',
+        };
+      }
+      if (label === 'N/A') {
+        return {
+          label: 'Not Assessed',
+          scoreText: '—',
+          pct: 0,
+          badgeBg: '#f8fafc',
+          badgeColor: '#64748b',
+          badgeBorder: '#e2e8f0',
+          barColor: '#94a3b8',
+        };
+      }
+      return {
+        label: 'On Track',
+        scoreText: typeof score === 'number' ? `${score.toFixed(1)} / 5.0` : 'Meets Standard',
+        pct,
+        badgeBg: '#ecfdf5',
+        badgeColor: '#047857',
+        badgeBorder: '#a7f3d0',
+        barColor: '#10b981',
+      };
+    };
+
+    const resolveProgressPill = (assessment: StudentAssessment) => {
+      const status =
+        assessment.progress_status || (assessment.has_academic_risk ? 'Needs Attention' : 'On Track');
+      if (status === 'Needs Attention' || assessment.has_academic_risk) {
+        return {
+          label: status,
+          bg: '#fff1f2',
+          color: '#be123c',
+          border: '#fecdd3',
+        };
+      }
+      if (status === 'Improved') {
+        return {
+          label: status,
+          bg: '#ecfdf5',
+          color: '#047857',
+          border: '#a7f3d0',
+        };
+      }
+      return {
+        label: status,
+        bg: '#eff6ff',
+        color: '#1d4ed8',
+        border: '#bfdbfe',
+      };
+    };
+
+    const teacherDisplay =
+      student.assigned_teacher_name ||
+      student.current_class?.main_teacher_name ||
+      latestAssessment?.assessed_by_name ||
+      '';
+    const hrtDisplay = student.assigned_hrt?.full_name || student.effective_hrt_name || '';
+
+    const skillCardsHtml = latestAssessment
+      ? [
+          { name: 'Listening', meta: resolveSkillMeta(latestAssessment.listening_level, latestAssessment.listening_score) },
+          { name: 'Speaking', meta: resolveSkillMeta(latestAssessment.speaking_level, latestAssessment.speaking_score) },
+          { name: 'Reading', meta: resolveSkillMeta(latestAssessment.reading_level, latestAssessment.reading_score) },
+          { name: 'Writing', meta: resolveSkillMeta(latestAssessment.writing_level, latestAssessment.writing_score) },
+        ]
+          .map(
+            (s) => `
+          <div class="skill-card">
+            <div class="skill-top">
+              <span class="skill-name">${s.name}</span>
+              <span class="skill-score">${esc(s.meta.scoreText)}</span>
+            </div>
+            <div class="skill-badge" style="background:${s.meta.badgeBg};color:${s.meta.badgeColor};border-color:${s.meta.badgeBorder};">
+              ${esc(s.meta.label)}
+            </div>
+            <div class="skill-bar-track">
+              <div class="skill-bar-fill" style="width:${s.meta.pct}%;background:${s.meta.barColor};"></div>
+            </div>
+          </div>`
+          )
+          .join('')
+      : '';
+
+    const latestProgressPill = latestAssessment ? resolveProgressPill(latestAssessment) : null;
+
+    const trendRowsHtml =
+      assessments.length > 1
+        ? assessments
+            .slice(0, 6)
+            .reverse()
+            .map((a) => {
+              const l = resolveSkillMeta(a.listening_level, a.listening_score);
+              const sp = resolveSkillMeta(a.speaking_level, a.speaking_score);
+              const r = resolveSkillMeta(a.reading_level, a.reading_score);
+              const w = resolveSkillMeta(a.writing_level, a.writing_score);
+              const p = resolveProgressPill(a);
+              const miniPill = (m: ReturnType<typeof resolveSkillMeta>) =>
+                `<span class="mini-pill" style="background:${m.badgeBg};color:${m.badgeColor};border-color:${m.badgeBorder};">${esc(m.label)}</span>`;
+              return `<tr>
+                <td class="mono">${esc(a.assessment_date)}</td>
+                <td><strong>${esc(a.period)}</strong></td>
+                <td>${miniPill(l)}</td>
+                <td>${miniPill(sp)}</td>
+                <td>${miniPill(r)}</td>
+                <td>${miniPill(w)}</td>
+                <td><span class="mini-pill" style="background:${p.bg};color:${p.color};border-color:${p.border};font-weight:700;">${esc(p.label)}</span></td>
+              </tr>`;
+            })
+            .join('')
+        : '';
+
+    const tutoringHtml =
+      tutorSessions.length > 0
+        ? `
+        <div class="tutor-summary-bar">
+          <span class="tutor-count">${tutorSessions.length}</span>
+          <span>Supplementary tutoring session${tutorSessions.length > 1 ? 's' : ''} recorded to reinforce academic mastery.</span>
+        </div>
+        <table class="clean-table" style="margin-top:8px;">
+          <thead>
+            <tr>
+              <th style="width:18%;">Date</th>
+              <th style="width:42%;">Focus Topic / Objective</th>
+              <th style="width:22%;">Tutor</th>
+              <th style="width:18%;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tutorSessions
+              .slice(0, 5)
+              .map(
+                (s) => `<tr>
+                <td class="mono">${esc(s.session_date)}</td>
+                <td>${esc(s.topic || 'Academic Reinforcement Session')}</td>
+                <td>${esc(s.teacher_name || 'Academic Team')}</td>
+                <td><span class="mini-pill" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;text-transform:capitalize;">${esc(s.status || 'scheduled')}</span></td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>`
+        : `<div class="empty-pill">
+            <span class="dot-ok"></span>
+            <span>No supplementary tutoring sessions are currently required for this evaluation period.</span>
+          </div>`;
+
     const html = `<!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>KAPLA Report Card — ${esc(student.full_name)}</title>
+  <base href="${origin}/" />
+  <title>KAPLA Academic Progress Report — ${esc(student.full_name)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 32px; line-height: 1.5; }
-    .header { border-bottom: 3px solid #043264; padding-bottom: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .brand { font-size: 20px; font-weight: 800; color: #043264; letter-spacing: 0.5px; }
-    .sub { font-size: 12px; color: #64748b; }
-    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 24px; margin-bottom: 20px; background: #f8fafc; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; }
-    .label { color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: 600; display: block; }
-    table { width: 100%; border-collapse: collapse; margin: 14px 0 20px; font-size: 13px; }
-    th, td { border: 1px solid #e2e8f0; padding: 10px 12px; text-align: left; }
-    th { background: #f1f5f9; color: #334155; font-size: 11px; text-transform: uppercase; }
-    h3 { color: #043264; font-size: 14px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: 0.4px; }
-    .note-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
-    .footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
-    @media print { body { margin: 16px; } }
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #0f172a;
+      line-height: 1.48;
+    }
+    .preview-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.25);
+    }
+    .toolbar-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.2); }
+
+    .sheet {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 20px auto;
+      background: #ffffff;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Official Oxford Navy Brand Banner */
+    .banner {
+      background: linear-gradient(135deg, #043264 0%, #073f7d 62%, #0a4d94 100%);
+      color: #ffffff;
+      padding: 22px 32px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 4px solid #d4af37;
+      position: relative;
+    }
+    .banner-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .kapla-logo {
+      height: 46px;
+      width: auto;
+      max-width: 195px;
+      object-fit: contain;
+      display: block;
+    }
+    .banner-divider {
+      width: 1px;
+      height: 38px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .banner-campus {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: #fde68a;
+    }
+    .banner-tagline {
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.82);
+      margin-top: 2px;
+    }
+    .banner-right {
+      text-align: right;
+    }
+    .doc-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+    .doc-subtitle {
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .doc-meta {
+      margin-top: 6px;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.78);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Accreditation Strip */
+    .accreditation-strip {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 7px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #475569;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .accreditation-badges {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    .acc-dot {
+      color: #d4af37;
+      margin-right: 4px;
+    }
+
+    /* Main Content Body */
+    .content {
+      padding: 22px 32px 24px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Student Identity Card */
+    .student-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-left: 4px solid #043264;
+      border-radius: 10px;
+      padding: 15px 18px;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 12px 20px;
+      margin-bottom: 20px;
+    }
+    .field-label {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #64748b;
+      margin-bottom: 3px;
+    }
+    .field-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .student-name-main {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #043264;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .nickname-pill {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+      border-radius: 999px;
+      padding: 1px 9px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .code-badge {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #e2e8f0;
+      color: #1e293b;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .muted-italic {
+      color: #94a3b8;
+      font-style: italic;
+      font-weight: 500;
+    }
+
+    /* Section Headings */
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 18px 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1.5px solid #e2e8f0;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #043264;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-bar {
+      width: 4px;
+      height: 14px;
+      background: #d4af37;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .section-meta {
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 500;
+    }
+
+    /* Assessment Summary Header */
+    .eval-meta-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 14px;
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+    .eval-meta-left {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      color: #334155;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid;
+    }
+
+    /* 4-Skill Competency Grid */
+    .skills-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .skill-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+    .skill-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 7px;
+    }
+    .skill-name {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #334155;
+    }
+    .skill-score {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .skill-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid;
+      margin-bottom: 8px;
+    }
+    .skill-bar-track {
+      height: 6px;
+      width: 100%;
+      background: #f1f5f9;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .skill-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* Qualitative Feedback Callout Cards */
+    .feedback-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feedback-card {
+      border-radius: 8px;
+      padding: 10px 14px;
+      border: 1px solid #e2e8f0;
+      font-size: 12.5px;
+      color: #1e293b;
+    }
+    .feedback-card.strengths {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      border-left: 4px solid #10b981;
+    }
+    .feedback-card.develop {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left: 4px solid #f59e0b;
+    }
+    .feedback-card.remarks {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      border-left: 4px solid #043264;
+    }
+    .feedback-heading {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 3px;
+    }
+    .feedback-card.strengths .feedback-heading { color: #047857; }
+    .feedback-card.develop .feedback-heading { color: #b45309; }
+    .feedback-card.remarks .feedback-heading { color: #043264; }
+
+    /* Clean Tables */
+    .clean-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+    }
+    .clean-table th {
+      background: #043264;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    .clean-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      color: #1e293b;
+      vertical-align: middle;
+    }
+    .clean-table tbody tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+    }
+    .mini-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Tutoring Summary */
+    .tutor-summary-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 12px;
+      color: #1e3a8a;
+      font-weight: 500;
+    }
+    .tutor-count {
+      background: #043264;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 12px;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .empty-pill {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: #475569;
+    }
+    .dot-ok {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #10b981;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Grading Scale Legend */
+    .legend-bar {
+      margin-top: 16px;
+      padding: 8px 12px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      color: #475569;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .legend-items {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    /* Sign-Off Block */
+    .signoff-grid {
+      margin-top: auto;
+      padding-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 36px;
+    }
+    .signoff-box {
+      text-align: center;
+    }
+    .signoff-role {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #64748b;
+    }
+    .signoff-line {
+      margin: 34px auto 6px;
+      width: 78%;
+      border-bottom: 1px solid #94a3b8;
+    }
+    .signoff-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #043264;
+    }
+
+    /* Institutional Footer */
+    .footer {
+      background: #043264;
+      color: rgba(255, 255, 255, 0.85);
+      padding: 10px 32px;
+      font-size: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 2px solid #d4af37;
+    }
+    .footer strong {
+      color: #ffffff;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .sheet {
+        width: 100%;
+        min-height: 297mm;
+        margin: 0;
+        box-shadow: none;
+      }
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <div class="brand">KAPLA ACADEMIC PROGRESS REPORT</div>
-      <div class="sub">Oxford &amp; Cambridge Competency Evaluation</div>
+  <div class="preview-toolbar no-print">
+    <div><strong>KAPLA Report Card Preview</strong> &mdash; ${esc(student.full_name)} (${esc(student.student_code)})</div>
+    <div class="toolbar-actions">
+      <button class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+      <button class="btn btn-ghost" onclick="window.close()">Close</button>
     </div>
-    <div class="sub">Generated: ${new Date().toISOString().slice(0, 10)}</div>
   </div>
-  <div class="grid">
-    <div><span class="label">Student Name</span><strong>${esc(student.full_name)}</strong> ${student.nickname ? `(${esc(student.nickname)})` : ''}</div>
-    <div><span class="label">Student ID</span><strong>${esc(student.student_code)}</strong></div>
-    <div><span class="label">Class &amp; Level</span>${esc(student.current_class?.name)} ${student.current_class?.level ? `(${esc(student.current_class.level)})` : ''}</div>
-    <div><span class="label">Teaching Team</span>Teacher: ${esc(student.assigned_teacher_name || student.current_class?.main_teacher_name)} • HRT: ${esc(student.assigned_hrt?.full_name || student.effective_hrt_name)}</div>
-  </div>
-  <h3>Latest Competency Assessment</h3>
-  ${latestAssessment
-        ? `<table>
-          <thead><tr><th>Period</th><th>Date</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
-          <tbody><tr>
-            <td>${esc(latestAssessment.period)}</td>
-            <td>${esc(latestAssessment.assessment_date)}</td>
-            <td>${esc(latestAssessment.listening_level || latestAssessment.listening_score)}</td>
-            <td>${esc(latestAssessment.speaking_level || latestAssessment.speaking_score)}</td>
-            <td>${esc(latestAssessment.reading_level || latestAssessment.reading_score)}</td>
-            <td>${esc(latestAssessment.writing_level || latestAssessment.writing_score)}</td>
-            <td><strong>${esc(latestAssessment.progress_status || (latestAssessment.has_academic_risk ? 'Needs Attention' : 'On Track'))}</strong></td>
-          </tr></tbody>
-        </table>
-        <div class="note-box">
-          <div><strong>Strengths:</strong> ${esc(latestAssessment.strengths || 'Consistent class participation.')}</div>
-          <div style="margin-top:6px"><strong>Areas to Develop:</strong> ${esc(latestAssessment.weaknesses || 'Continue regular practice at home.')}</div>
-          <div style="margin-top:6px"><strong>Teacher Remarks:</strong> ${esc(latestAssessment.progress_notes || 'Good progress this period.')}</div>
+
+  <div class="sheet">
+    <!-- Official KAPLA Institutional Banner -->
+    <header class="banner">
+      <div class="banner-left">
+        <img
+          id="kapla-report-logo"
+          class="kapla-logo"
+          src="${logoUrl}"
+          alt="KAPLA American Creative English"
+          onerror="this.style.display='none'"
+        />
+        <div class="banner-divider"></div>
+        <div>
+          <div class="banner-campus">${esc(campusName)}</div>
+          <div class="banner-tagline">American Creative English &bull; STEAM &amp; Robotics</div>
+        </div>
+      </div>
+      <div class="banner-right">
+        <div class="doc-title">Academic Progress Report</div>
+        <div class="doc-subtitle">Oxford Quality &amp; Cambridge Competency Evaluation</div>
+        <div class="doc-meta">Ref: ${esc(reportRef)} &nbsp;|&nbsp; Issued: ${esc(generatedDate)}</div>
+      </div>
+    </header>
+
+    <!-- Global Accreditations Strip -->
+    <div class="accreditation-strip">
+      <div class="accreditation-badges">
+        <span><span class="acc-dot">&#9733;</span>Oxford Quality Certified (2025–2028)</span>
+        <span><span class="acc-dot">&#9733;</span>Cambridge English Qualifications</span>
+        <span><span class="acc-dot">&#9733;</span>National Geographic Learning</span>
+      </div>
+      <span>Official Parent Copy</span>
+    </div>
+
+    <main class="content">
+      <!-- Student Profile Identity Card -->
+      <section class="student-card">
+        <div>
+          <span class="field-label">Student Full Name</span>
+          <div class="student-name-main">
+            <span>${esc(student.full_name)}</span>
+            ${student.nickname ? `<span class="nickname-pill">${esc(student.nickname)}</span>` : ''}
+          </div>
+        </div>
+        <div>
+          <span class="field-label">Student ID</span>
+          <div class="field-value"><span class="code-badge">${esc(student.student_code)}</span></div>
+        </div>
+        <div>
+          <span class="field-label">Class &amp; Academic Level</span>
+          <div class="field-value">
+            ${esc(student.current_class?.name || 'Unassigned')}${student.current_class?.level ? ` <span style="color:#475569;font-weight:500;">(${esc(student.current_class.level)})</span>` : ''}
+          </div>
+        </div>
+        <div>
+          <span class="field-label">Main Academic Teacher</span>
+          <div class="field-value">
+            ${teacherDisplay ? esc(teacherDisplay) : '<span class="muted-italic">Pending Assignment</span>'}
+          </div>
+        </div>
+        <div>
+          <span class="field-label">Homeroom Teacher (HRT)</span>
+          <div class="field-value">
+            ${hrtDisplay ? esc(hrtDisplay) : '<span class="muted-italic">Pending Assignment</span>'}
+          </div>
+        </div>
+        <div>
+          <span class="field-label">Evaluation Term</span>
+          <div class="field-value">
+            ${latestAssessment ? esc(latestAssessment.period) : '<span class="muted-italic">Awaiting Evaluation</span>'}
+          </div>
+        </div>
+      </section>
+
+      <!-- Latest 4-Skill Competency Evaluation -->
+      <div class="section-header" style="margin-top:0;">
+        <div class="section-title"><span class="section-bar"></span>4-Skill Competency Assessment</div>
+        <div class="section-meta">${latestAssessment ? `Assessed on ${esc(latestAssessment.assessment_date)}` : 'Current Term'}</div>
+      </div>
+
+      ${
+        latestAssessment
+          ? `
+        <div class="eval-meta-strip">
+          <div class="eval-meta-left">
+            <div><strong>Period:</strong> ${esc(latestAssessment.period)}</div>
+            <div><strong>Assessed By:</strong> ${esc(latestAssessment.assessed_by_name || teacherDisplay || 'KAPLA Academic Team')}</div>
+          </div>
+          ${
+            latestProgressPill
+              ? `<span class="status-pill" style="background:${latestProgressPill.bg};color:${latestProgressPill.color};border-color:${latestProgressPill.border};">
+                  Overall: ${esc(latestProgressPill.label)}
+                </span>`
+              : ''
+          }
+        </div>
+
+        <div class="skills-grid">
+          ${skillCardsHtml}
+        </div>
+
+        <div class="feedback-stack">
+          <div class="feedback-card strengths">
+            <div class="feedback-heading">Key Strengths</div>
+            <div>${esc(latestAssessment.strengths || 'Demonstrates positive engagement and steady participation during class activities.')}</div>
+          </div>
+          <div class="feedback-card develop">
+            <div class="feedback-heading">Areas to Develop</div>
+            <div>${esc(latestAssessment.weaknesses || 'Continue consistent home review and speaking practice to reinforce fluency.')}</div>
+          </div>
+          <div class="feedback-card remarks">
+            <div class="feedback-heading">Teacher's Remarks &amp; Recommendations</div>
+            <div>${esc(latestAssessment.progress_notes || 'Making steady progress aligned with KAPLA Oxford Quality benchmarks.')}</div>
+          </div>
         </div>`
-        : `<div class="note-box">No monthly assessment has been recorded yet for this student.</div>`
+          : `<div class="empty-pill">No monthly 4-skill competency evaluation has been recorded yet for this student.</div>`
       }
-  ${assessments.length > 1
-        ? `<h3>Monthly Competency Progress Trend (Recent ${Math.min(6, assessments.length)} Evaluations)</h3>
-         <table>
-           <thead><tr><th>Date</th><th>Period</th><th>Listening</th><th>Speaking</th><th>Reading</th><th>Writing</th><th>Progress</th></tr></thead>
-           <tbody>${assessments
-          .slice(0, 6)
-          .reverse()
-          .map(
-            (a) =>
-              `<tr><td>${esc(a.assessment_date)}</td><td>${esc(a.period)}</td><td>${esc(
-                a.listening_level || a.listening_score
-              )}</td><td>${esc(a.speaking_level || a.speaking_score)}</td><td>${esc(
-                a.reading_level || a.reading_score
-              )}</td><td>${esc(a.writing_level || a.writing_score)}</td><td><strong>${esc(
-                a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'On Track')
-              )}</strong></td></tr>`
-          )
-          .join('')}</tbody>
-         </table>`
-        : ''
+
+      ${
+        assessments.length > 1
+          ? `
+        <div class="section-header">
+          <div class="section-title"><span class="section-bar"></span>Competency Progress History</div>
+          <div class="section-meta">Recent ${Math.min(6, assessments.length)} Evaluations</div>
+        </div>
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Period</th>
+              <th>Listening</th>
+              <th>Speaking</th>
+              <th>Reading</th>
+              <th>Writing</th>
+              <th>Progress</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${trendRowsHtml}
+          </tbody>
+        </table>`
+          : ''
       }
-  <h3>Supplementary Tutoring Summary</h3>
-  <div class="note-box">${tutorSessions.length > 0 ? `${tutorSessions.length} supplementary tutoring session(s) logged.` : 'No supplementary sessions required at this time.'}</div>
-  <div class="footer">
-    <span>KAPLA Staff Portal • Official Student Progress Summary</span>
-    <span>Confidential — For Parent &amp; Academic Team Use</span>
+
+      <!-- Supplementary Tutoring Summary -->
+      <div class="section-header">
+        <div class="section-title"><span class="section-bar"></span>Supplementary Tutoring &amp; Support</div>
+        <div class="section-meta">${tutorSessions.length > 0 ? `${tutorSessions.length} Session(s)` : 'Standard Track'}</div>
+      </div>
+      ${tutoringHtml}
+
+      <!-- Competency Rubric Legend -->
+      <div class="legend-bar">
+        <strong>Competency Rubric (Oxford &amp; Cambridge Scale):</strong>
+        <div class="legend-items">
+          <span><strong style="color:#1d4ed8;">Above Level</strong> (4.0 – 5.0)</span>
+          <span>&bull;</span>
+          <span><strong style="color:#047857;">On Track</strong> (3.0 – 3.9)</span>
+          <span>&bull;</span>
+          <span><strong style="color:#be123c;">Below Level</strong> (&lt; 3.0)</span>
+        </div>
+      </div>
+
+      <!-- Official Sign-Off -->
+      <div class="signoff-grid">
+        <div class="signoff-box">
+          <div class="signoff-role">Academic Teacher / Assessor</div>
+          <div class="signoff-line"></div>
+          <div class="signoff-name">${esc(latestAssessment?.assessed_by_name || teacherDisplay || 'KAPLA Academic Faculty')}</div>
+        </div>
+        <div class="signoff-box">
+          <div class="signoff-role">Head Teacher / Center Manager</div>
+          <div class="signoff-line"></div>
+          <div class="signoff-name">${esc(campusName)}</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Institutional Footer -->
+    <footer class="footer">
+      <div><strong>KAPLA American Creative English</strong> &bull; Official Academic Progress Report</div>
+      <div>Confidential &mdash; For Parent &amp; Academic Team Use Only</div>
+    </footer>
   </div>
-  <script>window.onload = function() { window.print(); };</script>
+
+  <script>
+    (function () {
+      var printed = false;
+      function triggerPrint() {
+        if (printed) return;
+        printed = true;
+        setTimeout(function () { window.print(); }, 180);
+      }
+      var logo = document.getElementById('kapla-report-logo');
+      if (logo && !logo.complete) {
+        logo.addEventListener('load', triggerPrint);
+        logo.addEventListener('error', triggerPrint);
+        setTimeout(triggerPrint, 800);
+      } else {
+        window.addEventListener('load', triggerPrint);
+      }
+    })();
+  </script>
 </body>
 </html>`;
     win.document.open();
