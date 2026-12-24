@@ -102,12 +102,14 @@ export const AppLayout: React.FC = () => {
   const isSOO = (activeRole as string) === 'SOO';
   const canManageStaffAndClasses = isSysAdmin || isCM || isHT || isSOO;
 
-  // Guard: if non-manager tries to access manager-only sections, redirect to overview
+  // Guard: restrict manager-only and System Admin-only sections
   useEffect(() => {
     if (!canManageStaffAndClasses && activeSection === 'staff_roles') {
       setActiveSection('overview');
+    } else if (!isSysAdmin && activeSection === 'automated_emails') {
+      setActiveSection('overview');
     }
-  }, [canManageStaffAndClasses, activeSection]);
+  }, [canManageStaffAndClasses, isSysAdmin, activeSection]);
 
   // Sync browser URL & document.title whenever Dashboard section changes
   useEffect(() => {
@@ -127,6 +129,8 @@ export const AppLayout: React.FC = () => {
       if (nextSection) {
         if (!canManageStaffAndClasses && nextSection === 'staff_roles') {
           setActiveSection('overview');
+        } else if (!isSysAdmin && nextSection === 'automated_emails') {
+          setActiveSection('overview');
         } else {
           setActiveSection(nextSection);
         }
@@ -134,7 +138,7 @@ export const AppLayout: React.FC = () => {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [canManageStaffAndClasses]);
+  }, [canManageStaffAndClasses, isSysAdmin]);
 
   // Load live operational counts for Sidebar badge & TopBar Alerts Bell
   const checkOperationalCounts = async () => {
@@ -344,7 +348,7 @@ export const AppLayout: React.FC = () => {
               <RenewalView />
             )}
 
-            {activeSection === 'automated_emails' && (
+            {activeSection === 'automated_emails' && isSysAdmin && (
               <AutomatedEmailsView onNavigate={setActiveSection} />
             )}
 
@@ -369,7 +373,11 @@ export const AppLayout: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveSection(liveToast.targetSection);
+                  const target =
+                    liveToast.targetSection === 'automated_emails' && !isSysAdmin
+                      ? 'overview'
+                      : liveToast.targetSection;
+                  setActiveSection(target);
                   setLiveToast(null);
                 }}
                 className="px-2.5 py-1 rounded-lg bg-[#043264] hover:bg-[#012147] text-white text-[11px] font-semibold cursor-pointer transition-colors"

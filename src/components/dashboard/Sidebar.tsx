@@ -23,6 +23,7 @@ interface NavItem {
   group: 'academic' | 'operations' | 'admin';
   badge?: number;
   adminOrCmOnly?: boolean;
+  sysAdminOnly?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -51,7 +52,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       { id: 'care_tasks', label: t('nav.care_tasks', 'HRT Care Tasks'), group: 'operations' },
       { id: 'feedback', label: t('nav.feedback', 'Parent Feedback'), group: 'operations' },
       { id: 'renewal', label: t('nav.renewal', 'Renewals & Tuition'), group: 'operations' },
-      { id: 'automated_emails', label: t('nav.automated_emails', 'Automated Emails'), group: 'operations' },
+      {
+        id: 'automated_emails',
+        label: t('nav.automated_emails', 'Automated Emails'),
+        group: 'operations',
+        sysAdminOnly: true,
+      },
 
       { id: 'branches_classes', label: t('nav.branches_classes', 'Staff & Classes'), group: 'admin', adminOrCmOnly: false },
       {
@@ -67,8 +73,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   );
 
   const visibleNavItems = useMemo(
-    () => navItems.filter((item) => !item.adminOrCmOnly || canManageStaffAndClasses),
-    [navItems, canManageStaffAndClasses]
+    () =>
+      navItems.filter(
+        (item) =>
+          (!item.sysAdminOnly || isSysAdmin) &&
+          (!item.adminOrCmOnly || canManageStaffAndClasses)
+      ),
+    [navItems, isSysAdmin, canManageStaffAndClasses]
   );
 
   const groups: { key: NavItem['group']; title: string }[] = [
