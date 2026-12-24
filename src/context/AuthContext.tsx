@@ -105,36 +105,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Sync profile & memberships from user id
+  // Sync profile, memberships & branches in parallel, then commit user + profile atomically
+  // so the UI NEVER flashes "Account Pending Approval" while profile data is still loading.
   const syncUserData = useCallback(async (uid: string, userEmail: string, emailConfirmed: boolean) => {
     setError(null);
     let userProfile: UserProfile | null = null;
     let userMemberships: BranchMembership[] = [];
 
-    if (realSupabase) {
-      try {
-        // 1. Fetch Profile
-        const { data: pData } = await realSupabase
-          .from('profiles')
-          .select('*')
-          .eq('id', uid)
-          .single();
-        userProfile = pData;
+    const [profileAndMemberships, branches] = await Promise.all([
+      (async () => {
+        if (realSupabase) {
+          try {
+            const [pRes, mRes] = await Promise.all([
+              realSupabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
+              realSupabase
+                .from('branch_memberships')
+                .select('*, branch:branches(*)')
+                .eq('user_id', uid)
+                .eq('status', 'active'),
+            ]);
+            return {
+              profile: (pRes.data as UserProfile | null) || null,
+              memberships: (mRes.data as BranchMembership[] | null) || [],
+            };
+          } catch (e) {
+            console.warn('[KAPLA Sync] Supabase Cloud profile sync error:', e);
+          }
+        }
+        return { profile: null, memberships: [] as BranchMembership[] };
+      })(),
+      loadBranches(),
+    ]);
 
-        // 2. Fetch Memberships
-        const { data: mData } = await realSupabase
-          .from('branch_memberships')
-          .select('*, branch:branches(*)')
-          .eq('user_id', uid)
-          .eq('status', 'active');
-        userMemberships = mData || [];
-      } catch (e) {
-        console.warn('[KAPLA Sync] Supabase Cloud profile sync error:', e);
-      }
-    }
+    userProfile = profileAndMemberships.profile;
+    userMemberships = profileAndMemberships.memberships;
 
-    if (!userProfile) {
-      // Mock Storage Fallback
+    if (!userProfile && !realSupabase) {
+      // Mock Storage Fallback (dev/offline mode only)
       try {
         const profiles = MockStorageService.getProfiles();
         userProfile = profiles.find((p) => p.id === uid || p.email.toLowerCase() === userEmail.toLowerCase()) || null;
@@ -154,12 +161,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
+    // Commit user, profile, memberships & active branch together in one React render batch
+    setUser({ id: uid, email: userEmail, emailConfirmed });
     setProfile(userProfile);
     setMemberships(userMemberships);
 
     // Compute active branch with strict branch isolation:
     // Non-admin accounts ONLY have access to branches they actively belong to
-    const branches = await loadBranches();
     if (userProfile?.system_role === 'system_admin') {
       // Admin has full system visibility across all branches
       setAvailableBranches(branches);
@@ -208,9 +216,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const stored = localStorage.getItem('kapla_mock_auth_user');
       if (stored) {
         try {
-          const authUser: AuthUser = JSON.parse(stored);
-          setUser(authUser);
-          await syncUserData(authUser.id, authUser.email, authUser.emailConfirmed);
+        const authUser: AuthUser = JSON.parse(stored);
+        await syncUserData(authUser.id, authUser.email, authUser.emailConfirmed);
         } catch {
           localStorage.removeItem('kapla_mock_auth_user');
         }
@@ -227,13 +234,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             const { data: { session } } = await realSupabase.auth.getSession();
             if (session?.user && mounted) {
-              const authUser: AuthUser = {
-                id: session.user.id,
-                email: session.user.email || '',
-                emailConfirmed: Boolean(session.user.email_confirmed_at),
-              };
-              setUser(authUser);
-              await syncUserData(authUser.id, authUser.email, authUser.emailConfirmed);
+              await syncUserData(
+                session.user.id,
+                session.user.email || '',
+                Boolean(session.user.email_confirmed_at)
+              );
             } else if (mounted) {
               setUser(null);
               setProfile(null);
@@ -257,13 +262,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   return;
                 }
                 if (newSession?.user) {
-                  const u: AuthUser = {
-                    id: newSession.user.id,
-                    email: newSession.user.email || '',
-                    emailConfirmed: Boolean(newSession.user.email_confirmed_at),
-                  };
-                  setUser(u);
-                  await syncUserData(u.id, u.email, u.emailConfirmed);
+                  await syncUserData(
+                    newSession.user.id,
+                    newSession.user.email || '',
+                    Boolean(newSession.user.email_confirmed_at)
+                  );
                 } else {
                   setUser(null);
                   setProfile(null);
@@ -319,13 +322,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         if (sError) throw sError;
         if (data.user) {
-          const authUser: AuthUser = {
-            id: data.user.id,
-            email: data.user.email || '',
-            emailConfirmed: Boolean(data.user.email_confirmed_at),
-          };
-          setUser(authUser);
-          await syncUserData(authUser.id, authUser.email, authUser.emailConfirmed);
+          await syncUserData(
+            data.user.id,
+            data.user.email || '',
+            Boolean(data.user.email_confirmed_at)
+          );
           return { success: true };
         }
       } else {
@@ -342,7 +343,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           emailConfirmed: true, // Default existing seeded accounts are email-confirmed
         };
         localStorage.setItem('kapla_mock_auth_user', JSON.stringify(authUser));
-        setUser(authUser);
         await syncUserData(authUser.id, authUser.email, authUser.emailConfirmed);
         return { success: true };
       }
