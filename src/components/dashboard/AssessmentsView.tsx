@@ -527,11 +527,13 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
   const filteredAssessments = useMemo(() => {
     return assessments.filter((a) => {
       const stuName = a.student?.full_name || '';
+      const stuNick = a.student?.nickname || '';
       const stuCode = a.student?.student_code || '';
       const query = searchTerm.toLowerCase().trim();
       const matchSearch =
         !query ||
         stuName.toLowerCase().includes(query) ||
+        stuNick.toLowerCase().includes(query) ||
         stuCode.toLowerCase().includes(query) ||
         a.period.toLowerCase().includes(query) ||
         (a.assessed_by_name && a.assessed_by_name.toLowerCase().includes(query));
@@ -579,7 +581,11 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
       if (classFilter !== 'all' && s.current_class_id !== classFilter) return false;
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
-        return s.full_name.toLowerCase().includes(q) || s.student_code.toLowerCase().includes(q);
+        return (
+          s.full_name.toLowerCase().includes(q) ||
+          (s.nickname && s.nickname.toLowerCase().includes(q)) ||
+          s.student_code.toLowerCase().includes(q)
+        );
       }
       return true;
     });
@@ -590,7 +596,10 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
     const total = assessments.length;
     const riskCount = assessments.filter((a) => a.has_academic_risk).length;
     const safeCount = total - riskCount;
-    const improvedCount = assessments.filter((a) => a.progress_status === 'Improved').length;
+    const improvedCount = assessments.filter((a) => {
+      const effProg = a.progress_status || (a.has_academic_risk ? 'Needs Attention' : 'Improved');
+      return effProg === 'Improved';
+    }).length;
     const improvedRate = total > 0 ? Math.round((improvedCount / total) * 100) : 0;
     return { total, riskCount, safeCount, improvedCount, improvedRate };
   }, [assessments]);
@@ -1057,7 +1066,14 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                           />
                         </td>
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-900">{stu.full_name}</div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-slate-900">{stu.full_name}</span>
+                            {stu.nickname && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                {stu.nickname}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
                             <span className="text-[10px] font-mono text-slate-500">{stu.student_code}</span>
                             {alreadyDone && (
@@ -1204,13 +1220,20 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                             {s.full_name.charAt(0)}
                           </button>
                           <div>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedStudentForProfile(s)}
-                              className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left block"
-                            >
-                              {s.full_name}
-                            </button>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedStudentForProfile(s)}
+                                className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left"
+                              >
+                                {s.full_name}
+                              </button>
+                              {s.nickname && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                  {s.nickname}
+                                </span>
+                              )}
+                            </div>
                             <span className="font-mono text-[11px] text-slate-500">{s.student_code}</span>
                           </div>
                         </div>
@@ -1325,13 +1348,20 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                               {(a.student?.full_name || 'H').charAt(0)}
                             </button>
                             <div>
-                              <button
-                                type="button"
-                                onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
-                                className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left block"
-                              >
-                                {a.student?.full_name || 'Student'}
-                              </button>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
+                                  className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left"
+                                >
+                                  {a.student?.full_name || 'Student'}
+                                </button>
+                                {(a.student?.nickname || studentObj?.nickname) && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                    {a.student?.nickname || studentObj?.nickname}
+                                  </span>
+                                )}
+                              </div>
                               <span className="text-[11px] font-mono text-slate-500 font-semibold">
                                 {a.student?.student_code || '---'}
                               </span>
@@ -1483,7 +1513,7 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
@@ -1491,6 +1521,11 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                           >
                             {a.student?.full_name || ('Student')}
                           </button>
+                          {(a.student?.nickname || studentObj?.nickname) && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              {a.student?.nickname || studentObj?.nickname}
+                            </span>
+                          )}
                           <span className="text-[11px] text-slate-500 font-mono">
                             ({a.class?.name || ('Class')})
                           </span>

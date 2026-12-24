@@ -5000,6 +5000,7 @@ export const StudentService = {
           const cleanNotes = (row.notes || '').replace(/\[TaskCategory:\s*[^\]]+\]/gi, '').trim() || undefined;
           return {
             ...row,
+            student: sanitizeJoinedStudent(row.student),
             task_type: restoredType,
             notes: cleanNotes,
           };
@@ -5688,8 +5689,11 @@ function sanitizeJoinedStudent(stu: any): any {
   if (!stu) return stu;
   const rawExpiry = stu.tuition_expiry_date ? String(stu.tuition_expiry_date) : '';
   const cleanExpiry = rawExpiry.startsWith('1970-01-01') ? '' : rawExpiry;
+  const nickMatch = (stu.notes || '').match(/\[(?:Nickname|Alias):\s*([^\]]+)\]/i);
+  const nickname = stu.nickname || (nickMatch ? nickMatch[1].trim() : undefined);
   return {
     ...stu,
+    nickname,
     tuition_expiry_date: cleanExpiry,
   };
 }
@@ -6025,6 +6029,7 @@ export const FeedbackService = {
           const parsedStaff = extractAssignedStaffFromText(f.content);
           return {
             ...f,
+            student: sanitizeJoinedStudent(f.student),
             content: parsedStaff.cleanText || f.content,
             assigned_staff_name: f.assigned_staff?.full_name || parsedStaff.staffName || 'Unassigned',
           };
@@ -6144,6 +6149,10 @@ export const SupplementaryService = {
             const parsedStaff = extractAssignedStaffFromText(s.notes);
             return {
               ...s,
+              attendees: (s.attendees || []).map((a: any) => ({
+                ...a,
+                student: sanitizeJoinedStudent(a.student),
+              })),
               notes: parsedStaff.cleanText || s.notes,
               teacher_name: s.teacher?.full_name || parsedStaff.staffName || 'Unassigned',
               attendees_count: s.attendees?.length || 0,
@@ -7418,18 +7427,18 @@ export interface InAppNotification {
   message: string;
   category: 'staff_approval' | 'renewal' | 'feedback' | 'intervention' | 'care_task' | 'reminder' | 'system';
   targetSection:
-    | 'overview'
-    | 'students'
-    | 'assessments'
-    | 'interventions'
-    | 'supplementary'
-    | 'care_tasks'
-    | 'feedback'
-    | 'renewal'
-    | 'branches_classes'
-    | 'automated_emails'
-    | 'staff_roles'
-    | 'logs';
+  | 'overview'
+  | 'students'
+  | 'assessments'
+  | 'interventions'
+  | 'supplementary'
+  | 'care_tasks'
+  | 'feedback'
+  | 'renewal'
+  | 'branches_classes'
+  | 'automated_emails'
+  | 'staff_roles'
+  | 'logs';
   createdAt: string;
   read: boolean;
 }

@@ -260,6 +260,7 @@ export const RenewalView: React.FC = () => {
     return records.filter((r) => {
       const matchesSearch =
         r.student?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        r.student?.nickname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.student?.student_code?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         r.student?.parent_phone?.includes(searchTerm);
 
@@ -578,9 +579,17 @@ export const RenewalView: React.FC = () => {
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">{r.student?.full_name}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-slate-900">{r.student?.full_name}</span>
+                          {r.student?.nickname && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              {r.student.nickname}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-slate-400">
-                          {r.student?.student_code} • {r.student?.parent_phone}
+                          {r.student?.student_code}
+                          {r.student?.parent_phone ? ` • ${r.student.parent_phone}` : ''}
                         </div>
                       </td>
 

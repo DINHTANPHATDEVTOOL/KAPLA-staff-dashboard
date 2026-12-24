@@ -216,9 +216,12 @@ export const CareTasksView: React.FC = () => {
       const typeKey = t.task_type === 'care_call' ? 'call_care' : t.task_type === 'tuition_reminder' ? 'call_epp' : t.task_type === 'progress_report' ? 'tutoring' : t.task_type;
       const matchType = filterType === 'all' || t.task_type === filterType || typeKey === filterType;
       const studentName = t.student?.full_name || '';
+      const studentNick = t.student?.nickname || '';
+      const q = searchTerm.toLowerCase();
       const matchSearch =
-        t.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        studentName.toLowerCase().includes(searchTerm.toLowerCase());
+        t.title.toLowerCase().includes(q) ||
+        studentName.toLowerCase().includes(q) ||
+        studentNick.toLowerCase().includes(q);
       return matchStatus && matchType && matchSearch;
     });
   }, [tasks, filterStatus, filterType, searchTerm]);
@@ -439,11 +442,16 @@ export const CareTasksView: React.FC = () => {
                           {meta.label}
                         </span>
 
-                        <span className="text-[11px] text-slate-500 font-medium">
+                        <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1.5 flex-wrap">
                           Student:{' '}
                           <span className="text-slate-900 font-semibold">
                             {task.student?.full_name || 'Student'}
                           </span>
+                          {task.student?.nickname && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              {task.student.nickname}
+                            </span>
+                          )}
                           {task.student?.current_class && ` (${task.student.current_class.name})`}
                         </span>
 

@@ -314,9 +314,12 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({
     return interventions.filter((i) => {
       const matchStatus = statusFilter === 'all' || i.status === statusFilter;
       const stuName = i.student?.full_name || '';
+      const stuNick = i.student?.nickname || '';
+      const q = searchTerm.toLowerCase();
       const matchSearch =
-        stuName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        i.issue_description.toLowerCase().includes(searchTerm.toLowerCase());
+        stuName.toLowerCase().includes(q) ||
+        stuNick.toLowerCase().includes(q) ||
+        i.issue_description.toLowerCase().includes(q);
       return matchStatus && matchSearch;
     });
   }, [interventions, statusFilter, searchTerm]);
@@ -507,6 +510,11 @@ export const InterventionsView: React.FC<InterventionsViewProps> = ({
                     >
                       {ticket.student?.full_name || ('Student')}
                     </button>
+                    {ticket.student?.nickname && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                        {ticket.student.nickname}
+                      </span>
+                    )}
                     <span className="text-[11px] text-slate-500 font-mono">
                       ({ticket.class?.name || ('Class')})
                     </span>

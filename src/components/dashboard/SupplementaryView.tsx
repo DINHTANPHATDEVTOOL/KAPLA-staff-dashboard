@@ -390,8 +390,13 @@ export const SupplementaryView: React.FC = () => {
                             key={a.id}
                             className="flex items-center justify-between text-xs p-2 bg-white rounded border border-slate-200"
                           >
-                            <span className="font-medium text-slate-800">
-                              {a.student?.full_name || ('Student')}
+                            <span className="font-medium text-slate-800 inline-flex items-center gap-1.5 flex-wrap">
+                              <span>{a.student?.full_name || ('Student')}</span>
+                              {a.student?.nickname && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                  {a.student.nickname}
+                                </span>
+                              )}
                             </span>
                             <div className="flex items-center gap-2">
                               {a.assessment_score && (

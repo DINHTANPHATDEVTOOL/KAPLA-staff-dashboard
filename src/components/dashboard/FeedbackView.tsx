@@ -351,6 +351,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
       const matchesSearch =
         f.parent_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         f.student?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        f.student?.nickname?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         f.content?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         f.parent_phone?.includes(searchTerm);
 
@@ -663,6 +664,11 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
                             <User className="w-4 h-4 text-[#043264]" />
                             <span>{group.studentName}</span>
                           </button>
+                          {group.student?.nickname && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              {group.student.nickname}
+                            </span>
+                          )}
                           {group.studentCode && (
                             <span className="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded font-semibold">
                               {group.studentCode}
@@ -892,7 +898,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
                         <span>{tDb(f.parent_name)}</span>
                         <span className="text-slate-400 font-normal">({f.parent_phone})</span>
                         <span className="text-slate-300">•</span>
-                        <span className="text-slate-600 font-normal">
+                        <span className="text-slate-600 font-normal inline-flex items-center gap-1.5 flex-wrap">
                           {'Student: '}
                           <button
                             type="button"
@@ -904,6 +910,11 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
                           >
                             {f.student?.full_name || 'N/A'}
                           </button>
+                          {f.student?.nickname && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                              {f.student.nickname}
+                            </span>
+                          )}
                         </span>
                       </div>
 
