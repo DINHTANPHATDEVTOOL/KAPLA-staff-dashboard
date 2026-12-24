@@ -67,7 +67,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         badge: pendingCount,
         adminOrCmOnly: true,
       },
-      { id: 'logs', label: t('nav.logs', 'Activity Logs'), group: 'admin' },
+      { id: 'logs', label: t('nav.logs', 'Activity Logs'), group: 'admin', sysAdminOnly: true },
     ],
     [t, pendingCount]
   );
@@ -148,17 +148,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onSelectSection(item.id);
                       onCloseMobile();
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] rounded-lg transition-colors cursor-pointer ${
-                      isActive
-                        ? 'bg-white/14 text-white font-semibold'
-                        : 'text-slate-300 hover:bg-white/6 hover:text-white font-normal'
-                    }`}
+                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] rounded-lg transition-colors cursor-pointer ${isActive
+                      ? 'bg-white/14 text-white font-semibold'
+                      : 'text-slate-300 hover:bg-white/6 hover:text-white font-normal'
+                      }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${
-                          isActive ? 'bg-sky-400' : 'bg-slate-600'
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 transition-colors ${isActive ? 'bg-sky-400' : 'bg-slate-600'
+                          }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </div>

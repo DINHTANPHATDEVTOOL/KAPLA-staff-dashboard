@@ -106,7 +106,7 @@ export const AppLayout: React.FC = () => {
   useEffect(() => {
     if (!canManageStaffAndClasses && activeSection === 'staff_roles') {
       setActiveSection('overview');
-    } else if (!isSysAdmin && activeSection === 'automated_emails') {
+    } else if (!isSysAdmin && (activeSection === 'automated_emails' || activeSection === 'logs')) {
       setActiveSection('overview');
     }
   }, [canManageStaffAndClasses, isSysAdmin, activeSection]);
@@ -129,7 +129,7 @@ export const AppLayout: React.FC = () => {
       if (nextSection) {
         if (!canManageStaffAndClasses && nextSection === 'staff_roles') {
           setActiveSection('overview');
-        } else if (!isSysAdmin && nextSection === 'automated_emails') {
+        } else if (!isSysAdmin && (nextSection === 'automated_emails' || nextSection === 'logs')) {
           setActiveSection('overview');
         } else {
           setActiveSection(nextSection);
@@ -238,9 +238,16 @@ export const AppLayout: React.FC = () => {
     return () => unsubs.forEach((u) => u());
   }, [activeSection, currentBranch?.id, profile?.id, isSysAdmin, canManageStaffAndClasses]);
 
+  const handleDismissNotification = async (notificationId: string) => {
+    setInAppNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    await InAppNotificationService.dismissNotification(notificationId);
+  };
+
   const handleMarkAllNotificationsRead = async () => {
-    await InAppNotificationService.markAllAsRead();
-    setInAppNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    const currentIds = inAppNotifications.map((n) => n.id);
+    setInAppNotifications([]);
+    setLiveToast(null);
+    await InAppNotificationService.markAllAsRead(currentIds);
   };
 
   const handleRefresh = async () => {
@@ -275,6 +282,7 @@ export const AppLayout: React.FC = () => {
           onNavigate={setActiveSection}
           alertSummary={alertSummary}
           inAppNotifications={inAppNotifications}
+          onDismissNotification={handleDismissNotification}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
           canViewStaffApprovals={canManageStaffAndClasses}
           searchStudents={quickSearchStudents}
@@ -287,7 +295,7 @@ export const AppLayout: React.FC = () => {
           }}
         />
 
-        <main key={refreshTick} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main key={refreshTick} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
           <Suspense
             fallback={
               <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
@@ -352,7 +360,7 @@ export const AppLayout: React.FC = () => {
               <AutomatedEmailsView onNavigate={setActiveSection} />
             )}
 
-            {activeSection === 'logs' && (
+            {activeSection === 'logs' && isSysAdmin && (
               <ActivityLogsView />
             )}
           </Suspense>
@@ -374,9 +382,10 @@ export const AppLayout: React.FC = () => {
                 type="button"
                 onClick={() => {
                   const target =
-                    liveToast.targetSection === 'automated_emails' && !isSysAdmin
+                    (liveToast.targetSection === 'automated_emails' || liveToast.targetSection === 'logs') && !isSysAdmin
                       ? 'overview'
                       : liveToast.targetSection;
+                  handleDismissNotification(liveToast.id);
                   setActiveSection(target);
                   setLiveToast(null);
                 }}
@@ -386,10 +395,13 @@ export const AppLayout: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setLiveToast(null)}
+                onClick={() => {
+                  handleDismissNotification(liveToast.id);
+                  setLiveToast(null);
+                }}
                 className="px-2.5 py-1 rounded-lg text-slate-500 hover:bg-slate-100 text-[11px] font-medium cursor-pointer transition-colors"
               >
-                Dismiss
+                Mark Read &amp; Close
               </button>
             </div>
           </div>

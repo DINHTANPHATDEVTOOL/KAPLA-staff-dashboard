@@ -148,10 +148,18 @@ export const StaffApprovalView: React.FC = () => {
 
   // Open Approval Modal
   const handleOpenApproveModal = (target: UserProfile) => {
+    // CM / non-System Admin cannot modify an existing System Administrator account
+    if (!isSystemAdmin && target.system_role === 'system_admin') {
+      setActionNotice({
+        type: 'error',
+        text: 'Only a System Administrator can modify another System Administrator account.',
+      });
+      return;
+    }
     setApprovingUser(target);
     setSelectedBranchId(target.preferred_branch_id || currentBranch?.id || availableBranches[0]?.id || '');
     setSelectedRole('HRT');
-    setSelectedSystemRole(target.system_role || 'staff');
+    setSelectedSystemRole(isSystemAdmin ? (target.system_role || 'staff') : 'staff');
   };
 
   // Submit Approval
@@ -498,7 +506,7 @@ export const StaffApprovalView: React.FC = () => {
             </span>
           </button>
 
-          {canApprove && (
+          {isSystemAdmin && (
             <button
               type="button"
               onClick={() => setActiveTab('audit')}
@@ -721,16 +729,16 @@ export const StaffApprovalView: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {activeStaffList.map((staff) => (
                     <tr key={staff.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-5 font-semibold text-slate-900">
+                      <td className="py-3.5 px-5 font-semibold text-slate-900 whitespace-nowrap">
                         {staff.full_name}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="font-mono text-slate-800">{staff.email}</div>
                         <div className="text-[11px] text-slate-500">
                           {staff.phone || ('No phone updated')}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         {staff.userMemberships && staff.userMemberships.length > 0 ? (
                           <div className="space-y-1">
                             {staff.userMemberships.map((m) => {
@@ -777,14 +785,23 @@ export const StaffApprovalView: React.FC = () => {
                       {canApprove && (
                         <td className="py-3.5 px-5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenApproveModal(staff)}
-                              className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
-                              title={'Update Role'}
-                            >
-                              {'Role'}
-                            </button>
+                            {(isSystemAdmin || staff.system_role !== 'system_admin') ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenApproveModal(staff)}
+                                className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors"
+                                title={'Update Role'}
+                              >
+                                {'Role'}
+                              </button>
+                            ) : (
+                              <span
+                                className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200"
+                                title="System Administrator accounts can only be modified by a System Admin"
+                              >
+                                Admin Protected
+                              </span>
+                            )}
                             {isSystemAdmin && (
                               <>
                                 <button
@@ -820,9 +837,9 @@ export const StaffApprovalView: React.FC = () => {
       )}
 
       {/* -------------------------------------------------------------------- */}
-      {/* TAB 3: AUDIT LOGS */}
+      {/* TAB 3: AUDIT LOGS (System Admin ONLY) */}
       {/* -------------------------------------------------------------------- */}
-      {activeTab === 'audit' && (
+      {isSystemAdmin && activeTab === 'audit' && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
           <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
             <div>

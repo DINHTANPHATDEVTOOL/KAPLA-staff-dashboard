@@ -5533,12 +5533,26 @@ export const StaffService = {
         await new Promise((r) => setTimeout(r, 350));
       }
 
+      // Security guard: ONLY System Admin can assign system_role = 'system_admin'
+      let effectiveSystemRole: SystemRole = 'staff';
+      if (payload.system_role === 'system_admin') {
+        const { data: callerAuth } = await realSupabase.auth.getUser();
+        const callerId = callerAuth?.user?.id;
+        const { data: callerProfile } = callerId
+          ? await realSupabase.from('profiles').select('system_role').eq('id', callerId).maybeSingle()
+          : { data: null };
+        if (callerProfile?.system_role !== 'system_admin') {
+          throw new Error('Permission denied: Only a System Administrator can grant System Admin privileges.');
+        }
+        effectiveSystemRole = 'system_admin';
+      }
+
       // Approve & assign branch role immediately using the Admin/CM's authenticated session
       const { error: approveErr } = await realSupabase.rpc('approve_user_membership', {
         p_target_user_id: newUid,
         p_branch_id: payload.branch_id,
         p_role: payload.role,
-        p_system_role: payload.system_role || 'staff',
+        p_system_role: effectiveSystemRole,
       });
 
       if (approveErr) {
@@ -5549,7 +5563,7 @@ export const StaffService = {
             full_name: cleanName,
             phone: payload.phone?.trim() || null,
             preferred_branch_id: payload.branch_id,
-            system_role: payload.system_role || 'staff',
+            system_role: effectiveSystemRole,
             status: 'active',
             rejection_reason: null,
             updated_at: new Date().toISOString(),
@@ -5614,7 +5628,18 @@ export const StaffService = {
       if (updates.full_name) profileUpdates.full_name = updates.full_name;
       if (updates.phone !== undefined) profileUpdates.phone = updates.phone;
       if (updates.branch_id) profileUpdates.preferred_branch_id = updates.branch_id;
-      if (updates.system_role) profileUpdates.system_role = updates.system_role;
+      if (updates.system_role) {
+        const { data: callerAuth } = await realSupabase.auth.getUser();
+        const callerId = callerAuth?.user?.id;
+        const { data: callerProfile } = callerId
+          ? await realSupabase.from('profiles').select('system_role').eq('id', callerId).maybeSingle()
+          : { data: null };
+        if (callerProfile?.system_role === 'system_admin') {
+          profileUpdates.system_role = updates.system_role;
+        } else if (updates.system_role === 'system_admin') {
+          throw new Error('Permission denied: Only a System Administrator can promote an account to System Admin.');
+        }
+      }
       if (updates.status) profileUpdates.status = updates.status;
 
       const { data, error } = await realSupabase
@@ -7473,25 +7498,51 @@ function mapActionToNotificationMeta(
 }
 
 export const InAppNotificationService = {
-  async getLastReadAt(): Promise<number> {
+  async getNotificationState(): Promise<{ clearedAt: number; dismissedIds: string[] }> {
     if (realSupabase && (await hasActiveCloudSession())) {
       try {
         const { data } = await realSupabase.auth.getUser();
-        const ts = Number(data?.user?.user_metadata?.kapla_notif_read_at || 0);
-        return Number.isFinite(ts) ? ts : 0;
+        const meta = data?.user?.user_metadata || {};
+        const clearedRaw = Number(meta.kapla_notif_cleared_at || meta.kapla_notif_read_at || 0);
+        const clearedAt = Number.isFinite(clearedRaw) ? clearedRaw : 0;
+        const dismissedIds = Array.isArray(meta.kapla_notif_dismissed_ids)
+          ? meta.kapla_notif_dismissed_ids.map((id: unknown) => String(id))
+          : [];
+        return { clearedAt, dismissedIds };
       } catch {
-        return 0;
+        return { clearedAt: 0, dismissedIds: [] };
       }
     }
-    return 0;
+    return { clearedAt: 0, dismissedIds: [] };
   },
 
-  async markAllAsRead(): Promise<number> {
+  async dismissNotification(notificationId: string): Promise<void> {
+    if (!notificationId) return;
+    if (realSupabase && (await hasActiveCloudSession())) {
+      try {
+        const { dismissedIds } = await this.getNotificationState();
+        const nextIds = Array.from(new Set([...dismissedIds, notificationId])).slice(-120);
+        await realSupabase.auth.updateUser({
+          data: { kapla_notif_dismissed_ids: nextIds },
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+  },
+
+  async markAllAsRead(currentIds: string[] = []): Promise<number> {
     const now = Date.now();
     if (realSupabase && (await hasActiveCloudSession())) {
       try {
+        const { dismissedIds } = await this.getNotificationState();
+        const nextIds = Array.from(new Set([...dismissedIds, ...currentIds])).slice(-120);
         await realSupabase.auth.updateUser({
-          data: { kapla_notif_read_at: now },
+          data: {
+            kapla_notif_read_at: now,
+            kapla_notif_cleared_at: now,
+            kapla_notif_dismissed_ids: nextIds,
+          },
         });
       } catch {
         // non-blocking
@@ -7506,10 +7557,11 @@ export const InAppNotificationService = {
     isManager?: boolean;
   }): Promise<InAppNotification[]> {
     const cleanEmail = (params.userEmail || '').trim().toLowerCase();
-    const [lastReadAt, cloudLogs] = await Promise.all([
-      this.getLastReadAt(),
+    const [{ clearedAt, dismissedIds }, cloudLogs] = await Promise.all([
+      this.getNotificationState(),
       EmailNotificationService.fetchCloudEmailLogs(params.branchId),
     ]);
+    const dismissedSet = new Set(dismissedIds);
 
     const items: InAppNotification[] = [];
 
@@ -7524,6 +7576,9 @@ export const InAppNotificationService = {
 
       const createdAt = log.dispatched_at || new Date().toISOString();
       const createdMs = new Date(createdAt).getTime() || 0;
+      if (dismissedSet.has(log.id)) continue;
+      if (clearedAt > 0 && createdMs <= clearedAt) continue;
+
       const meta = mapActionToNotificationMeta(act, log.title);
 
       items.push({
@@ -7533,7 +7588,7 @@ export const InAppNotificationService = {
         category: meta.category,
         targetSection: meta.targetSection,
         createdAt,
-        read: lastReadAt > 0 ? createdMs <= lastReadAt : false,
+        read: false,
       });
     }
 
@@ -7548,16 +7603,20 @@ export const InAppNotificationService = {
           .limit(10);
 
         for (const p of pendingProfiles || []) {
+          const itemId = `pending-staff-${p.id}`;
           const createdAt = p.created_at || new Date().toISOString();
           const createdMs = new Date(createdAt).getTime() || 0;
+          if (dismissedSet.has(itemId)) continue;
+          if (clearedAt > 0 && createdMs <= clearedAt) continue;
+
           items.push({
-            id: `pending-staff-${p.id}`,
+            id: itemId,
             title: `Pending Staff Approval: ${p.full_name}`,
             message: `${p.email} registered and is awaiting campus role assignment.`,
             category: 'staff_approval',
             targetSection: 'staff_roles',
             createdAt,
-            read: lastReadAt > 0 ? createdMs <= lastReadAt : false,
+            read: false,
           });
         }
       } catch {
@@ -7569,5 +7628,126 @@ export const InAppNotificationService = {
     return items
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 30);
+  },
+};
+
+export const BranchService = {
+  async getBranches(): Promise<Branch[]> {
+    if (realSupabase) {
+      const { data, error } = await realSupabase
+        .from('branches')
+        .select('*')
+        .order('name', { ascending: true });
+      if (error) throw error;
+      return (data || []) as Branch[];
+    }
+    return MockStorageService.getBranches();
+  },
+
+  async createBranch(payload: {
+    code: string;
+    name: string;
+    address?: string;
+    phone?: string;
+    status?: 'active' | 'inactive';
+  }): Promise<Branch> {
+    const cleanCode = payload.code.trim().toUpperCase();
+    const cleanName = payload.name.trim();
+    if (!cleanCode || !cleanName) {
+      throw new Error('Center code and center name are required.');
+    }
+
+    if (realSupabase) {
+      const { data: callerAuth } = await realSupabase.auth.getUser();
+      const callerId = callerAuth?.user?.id;
+      const { data: callerProfile } = callerId
+        ? await realSupabase.from('profiles').select('system_role').eq('id', callerId).maybeSingle()
+        : { data: null };
+      if (callerProfile?.system_role !== 'system_admin') {
+        throw new Error('Permission denied: Only a System Administrator can add a new center.');
+      }
+
+      const { data, error } = await realSupabase
+        .from('branches')
+        .insert({
+          code: cleanCode,
+          name: cleanName,
+          address: payload.address?.trim() || null,
+          phone: payload.phone?.trim() || null,
+          status: payload.status || 'active',
+        })
+        .select()
+        .single();
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error(`Center code "${cleanCode}" already exists.`);
+        }
+        throw error;
+      }
+      return data as Branch;
+    }
+
+    const branches = MockStorageService.getBranches();
+    if (branches.some((b) => b.code.toUpperCase() === cleanCode)) {
+      throw new Error(`Center code "${cleanCode}" already exists.`);
+    }
+    const created: Branch = {
+      id: `branch-${Date.now()}`,
+      code: cleanCode,
+      name: cleanName,
+      address: payload.address?.trim() || '',
+      phone: payload.phone?.trim() || '',
+      status: payload.status || 'active',
+      created_at: new Date().toISOString(),
+    };
+    return created;
+  },
+
+  async updateBranch(
+    branchId: string,
+    updates: {
+      code?: string;
+      name?: string;
+      address?: string;
+      phone?: string;
+      status?: 'active' | 'inactive';
+    }
+  ): Promise<Branch> {
+    if (realSupabase) {
+      const { data: callerAuth } = await realSupabase.auth.getUser();
+      const callerId = callerAuth?.user?.id;
+      const { data: callerProfile } = callerId
+        ? await realSupabase.from('profiles').select('system_role').eq('id', callerId).maybeSingle()
+        : { data: null };
+      if (callerProfile?.system_role !== 'system_admin') {
+        throw new Error('Permission denied: Only a System Administrator can update center settings.');
+      }
+
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (updates.code !== undefined) patch.code = updates.code.trim().toUpperCase();
+      if (updates.name !== undefined) patch.name = updates.name.trim();
+      if (updates.address !== undefined) patch.address = updates.address.trim() || null;
+      if (updates.phone !== undefined) patch.phone = updates.phone.trim() || null;
+      if (updates.status !== undefined) patch.status = updates.status;
+
+      const { data, error } = await realSupabase
+        .from('branches')
+        .update(patch)
+        .eq('id', branchId)
+        .select()
+        .single();
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error(`Center code "${updates.code?.trim().toUpperCase()}" already exists.`);
+        }
+        throw error;
+      }
+      return data as Branch;
+    }
+
+    const branches = MockStorageService.getBranches();
+    const existing = branches.find((b) => b.id === branchId);
+    if (!existing) throw new Error('Center not found.');
+    return { ...existing, ...updates };
   },
 };

@@ -444,11 +444,11 @@ export const CareTasksView: React.FC = () => {
 
                         <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1.5 flex-wrap">
                           Student:{' '}
-                          <span className="text-slate-900 font-semibold">
+                          <span className="text-slate-900 font-semibold whitespace-nowrap">
                             {task.student?.full_name || 'Student'}
                           </span>
                           {task.student?.nickname && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
                               {task.student.nickname}
                             </span>
                           )}

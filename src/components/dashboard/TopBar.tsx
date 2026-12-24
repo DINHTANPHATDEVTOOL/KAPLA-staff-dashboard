@@ -32,6 +32,7 @@ interface TopBarProps {
   onNavigate?: (section: DashboardNavSection) => void;
   alertSummary?: OperationalAlertSummary;
   inAppNotifications?: InAppNotification[];
+  onDismissNotification?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
   canViewStaffApprovals?: boolean;
   searchStudents?: Student[];
@@ -49,6 +50,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNavigate,
   alertSummary,
   inAppNotifications = [],
+  onDismissNotification,
   onMarkAllNotificationsRead,
   canViewStaffApprovals = false,
   searchStudents = [],
@@ -555,9 +557,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                           switchBranch(branch.id);
                           setBranchDropdownOpen(false);
                         }}
-                        className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${
-                          isSelected ? 'font-semibold text-[#043264] bg-slate-50' : 'text-slate-700'
-                        }`}
+                        className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer ${isSelected ? 'font-semibold text-[#043264] bg-slate-50' : 'text-slate-700'
+                          }`}
                       >
                         <div className="truncate">
                           <span className="block">{tDb(branch.name)}</span>
@@ -634,9 +635,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                     <BespokeBellIcon className="w-4 h-4" />
                     {badgeCount > 0 && (
                       <span
-                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${
-                          unreadNotifCount > 0 ? 'bg-rose-600' : 'bg-[#043264]'
-                        }`}
+                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${unreadNotifCount > 0 ? 'bg-rose-600' : 'bg-[#043264]'
+                          }`}
                       >
                         {badgeCount > 99 ? '99+' : badgeCount}
                       </span>
@@ -661,13 +661,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                                   Enable Desktop
                                 </button>
                               )}
-                              {unreadNotifCount > 0 && onMarkAllNotificationsRead && (
+                              {inAppNotifications.length > 0 && onMarkAllNotificationsRead && (
                                 <button
                                   type="button"
-                                  onClick={onMarkAllNotificationsRead}
-                                  className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                  onClick={() => {
+                                    onMarkAllNotificationsRead();
+                                  }}
+                                  className="px-2 py-0.5 rounded-md bg-slate-200/80 hover:bg-[#043264] text-slate-700 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
                                 >
-                                  Mark all read
+                                  Mark All Read
                                 </button>
                               )}
                             </div>
@@ -677,22 +679,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                             <button
                               type="button"
                               onClick={() => setAlertsTab('notifications')}
-                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                                alertsTab === 'notifications'
-                                  ? 'bg-[#043264] text-white'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                              }`}
+                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${alertsTab === 'notifications'
+                                ? 'bg-[#043264] text-white'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                }`}
                             >
                               Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : `(${inAppNotifications.length})`}
                             </button>
                             <button
                               type="button"
                               onClick={() => setAlertsTab('worklist')}
-                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                                alertsTab === 'worklist'
-                                  ? 'bg-[#043264] text-white'
-                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-                              }`}
+                              className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${alertsTab === 'worklist'
+                                ? 'bg-[#043264] text-white'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                }`}
                             >
                               Worklist ({totalAlertsCount})
                             </button>
@@ -704,39 +704,56 @@ export const TopBar: React.FC<TopBarProps> = ({
                           <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                             {inAppNotifications.length === 0 ? (
                               <div className="px-4 py-8 text-center text-xs text-slate-500">
-                                No notifications yet. Live campus alerts will appear here in real time.
+                                All caught up! No active notifications.
                               </div>
                             ) : (
                               inAppNotifications.map((notif) => (
-                                <button
+                                <div
                                   key={notif.id}
-                                  type="button"
-                                  onClick={() => {
-                                    if (!notif.read && onMarkAllNotificationsRead) {
-                                      onMarkAllNotificationsRead();
-                                    }
-                                    onNavigate(notif.targetSection);
-                                    setAlertsOpen(false);
-                                  }}
-                                  className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-2.5 ${
-                                    !notif.read ? 'bg-blue-50/40' : 'bg-white'
-                                  }`}
+                                  className={`w-full px-3.5 py-2.5 hover:bg-slate-50 transition-colors flex items-start gap-2.5 ${!notif.read ? 'bg-blue-50/40' : 'bg-white'
+                                    }`}
                                 >
-                                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${categoryDot(notif.category)}`} />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className={`text-xs truncate ${!notif.read ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
-                                        {notif.title}
-                                      </span>
-                                      <span className="text-[10px] text-slate-400 shrink-0">
-                                        {formatRelativeTime(notif.createdAt)}
-                                      </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDismissNotification?.(notif.id);
+                                      const target =
+                                        (notif.targetSection === 'automated_emails' || notif.targetSection === 'logs') && !isSystemAdmin
+                                          ? 'overview'
+                                          : notif.targetSection;
+                                      onNavigate(target);
+                                      setAlertsOpen(false);
+                                    }}
+                                    className="flex-1 min-w-0 text-left flex items-start gap-2.5 cursor-pointer"
+                                  >
+                                    <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${categoryDot(notif.category)}`} />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className={`text-xs truncate ${!notif.read ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}`}>
+                                          {notif.title}
+                                        </span>
+                                        <span className="text-[10px] text-slate-400 shrink-0">
+                                          {formatRelativeTime(notif.createdAt)}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
+                                        {notif.message}
+                                      </p>
                                     </div>
-                                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
-                                      {notif.message}
-                                    </p>
-                                  </div>
-                                </button>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Mark as read & close"
+                                    aria-label="Mark as read and close notification"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onDismissNotification?.(notif.id);
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-md transition-colors shrink-0 cursor-pointer"
+                                  >
+                                    <BespokeCloseIcon className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               ))
                             )}
                           </div>
@@ -952,21 +969,19 @@ export const TopBar: React.FC<TopBarProps> = ({
               {/* Step Indicator */}
               <div className="flex items-center gap-2 text-[11px] font-semibold">
                 <span
-                  className={`px-2 py-0.5 rounded-md ${
-                    passwordStep === 'request'
-                      ? 'bg-[#043264] text-white'
-                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  }`}
+                  className={`px-2 py-0.5 rounded-md ${passwordStep === 'request'
+                    ? 'bg-[#043264] text-white'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}
                 >
                   1. Email Verification
                 </span>
                 <span className="text-slate-300">→</span>
                 <span
-                  className={`px-2 py-0.5 rounded-md ${
-                    passwordStep === 'verify'
-                      ? 'bg-[#043264] text-white'
-                      : 'bg-slate-100 text-slate-500'
-                  }`}
+                  className={`px-2 py-0.5 rounded-md ${passwordStep === 'verify'
+                    ? 'bg-[#043264] text-white'
+                    : 'bg-slate-100 text-slate-500'
+                    }`}
                 >
                   2. Enter OTP &amp; New Password
                 </span>
@@ -974,11 +989,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
               {passwordFeedback && (
                 <div
-                  className={`p-2.5 rounded-lg border text-xs font-medium ${
-                    passwordFeedback.type === 'success'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}
+                  className={`p-2.5 rounded-lg border text-xs font-medium ${passwordFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
                 >
                   {passwordFeedback.text}
                 </div>
@@ -1024,8 +1038,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                         {sendingOtp
                           ? 'Sending...'
                           : resendCooldown > 0
-                          ? `Resend in ${resendCooldown}s`
-                          : 'Resend OTP'}
+                            ? `Resend in ${resendCooldown}s`
+                            : 'Resend OTP'}
                       </button>
                     </div>
                     <input

@@ -578,22 +578,22 @@ export const RenewalView: React.FC = () => {
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-900">{r.student?.full_name}</span>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 flex-nowrap">
+                          <span className="font-semibold text-slate-900 whitespace-nowrap">{r.student?.full_name}</span>
                           {r.student?.nickname && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap shrink-0">
                               {r.student.nickname}
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-slate-400">
+                        <div className="text-xs text-slate-400 whitespace-nowrap">
                           {r.student?.student_code}
                           {r.student?.parent_phone ? ` • ${r.student.parent_phone}` : ''}
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                      <td className="px-4 py-3 text-xs font-medium text-slate-800 whitespace-nowrap">
                         {r.current_expiry_date}
                       </td>
 

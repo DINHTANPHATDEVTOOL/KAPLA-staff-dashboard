@@ -2634,45 +2634,35 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       )}
 
                       {/* Student Info — Clickable to open Student Profile & Logcall */}
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedStudentForProfile(student)}
-                            title="Open student profile & logcall"
-                            className="w-8 h-8 rounded-full bg-blue-100 hover:bg-blue-200 text-[#043264] font-bold text-xs flex items-center justify-center transition-transform hover:scale-105 cursor-pointer shadow-2xs shrink-0"
-                          >
-                            {student.full_name.charAt(0)}
-                          </button>
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedStudentForProfile(student)}
-                                className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left transition-colors cursor-pointer block leading-tight"
-                              >
-                                {student.full_name}
-                              </button>
-                              {student.nickname && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                  {student.nickname}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
-                              <span className="font-mono text-slate-700 font-semibold">{student.student_code}</span>
-                              {student.date_of_birth && ` • ${student.date_of_birth}`}
-                            </div>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentForProfile(student)}
+                              className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left transition-colors cursor-pointer whitespace-nowrap leading-tight"
+                            >
+                              {student.full_name}
+                            </button>
+                            {student.nickname && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap shrink-0">
+                                {student.nickname}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap">
+                            <span className="font-mono text-slate-700 font-semibold">{student.student_code}</span>
+                            {student.date_of_birth && ` • ${student.date_of_birth}`}
                           </div>
                         </div>
                       </td>
 
                       {/* Class & Level */}
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         {student.current_class ? (
                           <div>
-                            <span className="font-semibold text-slate-800">{student.current_class.name}</span>
-                            <div className="text-[11px] text-slate-500">{student.current_class.level}</div>
+                            <span className="font-semibold text-slate-800 whitespace-nowrap">{student.current_class.name}</span>
+                            <div className="text-[11px] text-slate-500 whitespace-nowrap">{student.current_class.level}</div>
                           </div>
                         ) : (
                           <span className="text-slate-400 italic">Unassigned</span>
@@ -2706,32 +2696,48 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       </td>
 
                       {/* Monthly Assessment Status */}
-                      <td className="py-3 px-2.5">
-                        {isEvaluated ? (
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                Evaluated
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-mono">
-                                {monthlyAssessment?.assessment_date}
-                              </span>
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        {isEvaluated ? (() => {
+                          const hasRisk = Boolean(monthlyAssessment?.has_academic_risk || academicRiskStudentIds.has(student.id));
+                          return (
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-nowrap">
+                                {hasRisk ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                                    Academic Risk
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                    Evaluated
+                                  </span>
+                                )}
+                                <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">
+                                  {monthlyAssessment?.assessment_date}
+                                </span>
+                              </div>
+                              <div className={`text-[10px] font-mono whitespace-nowrap ${hasRisk ? 'text-rose-700 font-semibold' : 'text-slate-600'}`}>
+                                L:{monthlyAssessment?.listening_score} S:{monthlyAssessment?.speaking_score} R:{monthlyAssessment?.reading_score} W:{monthlyAssessment?.writing_score}
+                              </div>
                             </div>
-                            <div className="text-[10px] text-slate-600 font-mono">
-                              L:{monthlyAssessment?.listening_score} S:{monthlyAssessment?.speaking_score} R:{monthlyAssessment?.reading_score} W:{monthlyAssessment?.writing_score}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                          );
+                        })() : (
+                          <div className="flex items-center gap-1.5 flex-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                               Pending
                             </span>
+                            {academicRiskStudentIds.has(student.id) && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                                Risk
+                              </span>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleOpenQuickAssess(student)}
-                              className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#043264] hover:bg-[#012147] text-white transition-colors cursor-pointer"
+                              className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#043264] hover:bg-[#012147] text-white transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Assess
                             </button>
@@ -2740,7 +2746,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       </td>
 
                       {/* Tuition Expiry Date */}
-                      <td className="py-3 px-2.5">
+                      <td className="py-3 px-2.5 whitespace-nowrap">
                         {student.tuition_expiry_date && !student.tuition_expiry_date.startsWith('1970-01-01') ? (
                           <button
                             type="button"
@@ -2749,11 +2755,11 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                             title={canEditStudent ? 'Click to update tuition expiry date' : undefined}
                             className={`text-left ${canEditStudent ? 'hover:opacity-80 cursor-pointer' : ''}`}
                           >
-                            <div className="font-mono text-slate-800 font-medium">{student.tuition_expiry_date}</div>
+                            <div className="font-mono text-slate-800 font-medium whitespace-nowrap">{student.tuition_expiry_date}</div>
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium border mt-0.5 ${tuition.color}`}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium border mt-0.5 whitespace-nowrap ${tuition.color}`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${tuition.badge}`} />
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tuition.badge}`} />
                               {tuition.label}
                             </span>
                           </button>
@@ -2772,14 +2778,14 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       </td>
 
                       {/* Assigned HRT */}
-                      <td className="py-3 px-2.5">
-                        <div className="font-medium text-slate-900">
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="font-medium text-slate-900 whitespace-nowrap">
                           {student.assigned_hrt?.full_name ||
                             student.current_class?.default_hrt_name ||
                             'Unassigned'}
                         </div>
                         <span
-                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 ${
+                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 whitespace-nowrap ${
                             isSpecificHrt
                               ? 'font-semibold text-[#043264] bg-blue-50/80 border border-blue-200/70'
                               : 'text-slate-500 bg-slate-100'
@@ -2790,10 +2796,10 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       </td>
 
                       {/* Assigned Teacher */}
-                      <td className="py-3 px-2.5">
-                        <div className="font-medium text-slate-900">{displayTeacherName}</div>
+                      <td className="py-3 px-2.5 whitespace-nowrap">
+                        <div className="font-medium text-slate-900 whitespace-nowrap">{displayTeacherName}</div>
                         <span
-                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 ${
+                          className={`inline-block text-[10px] px-1.5 py-0.5 rounded mt-0.5 whitespace-nowrap ${
                             isSpecificTeacher
                               ? 'font-semibold text-[#043264] bg-blue-50/80 border border-blue-200/70'
                               : 'text-slate-500 bg-slate-100'
@@ -2804,12 +2810,12 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                       </td>
 
                       {/* Clean Compact Readable Actions + More Menu */}
-                      <td className="py-3 px-3 text-right">
-                        <div className="inline-flex items-center gap-1.5 relative">
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 relative flex-nowrap">
                           <button
                             type="button"
                             onClick={() => setSelectedStudentForProfile(student)}
-                            className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                           >
                             Profile
                           </button>
@@ -2818,7 +2824,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleOpenEditStudent(student)}
-                              className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer"
+                              className="px-2.5 py-1 rounded-md text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               Edit
                             </button>
@@ -2830,7 +2836,7 @@ export const StudentListView: React.FC<StudentListViewProps> = ({
                               onClick={() =>
                                 setOpenActionMenuId((prev) => (prev === student.id ? null : student.id))
                               }
-                              className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+                              className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                             >
                               More ▾
                             </button>

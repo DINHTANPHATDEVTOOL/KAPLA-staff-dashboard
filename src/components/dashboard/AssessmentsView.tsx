@@ -1210,32 +1210,23 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                 <tbody className="divide-y divide-slate-100">
                   {pendingStudents.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedStudentForProfile(s)}
-                            className="w-7 h-7 rounded-full bg-amber-100 text-amber-900 font-bold text-xs flex items-center justify-center hover:scale-105 transition-transform"
-                          >
-                            {s.full_name.charAt(0)}
-                          </button>
-                          <div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedStudentForProfile(s)}
-                                className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left"
-                              >
-                                {s.full_name}
-                              </button>
-                              {s.nickname && (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                  {s.nickname}
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono text-[11px] text-slate-500">{s.student_code}</span>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStudentForProfile(s)}
+                              className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left whitespace-nowrap cursor-pointer"
+                            >
+                              {s.full_name}
+                            </button>
+                            {s.nickname && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap shrink-0">
+                                {s.nickname}
+                              </span>
+                            )}
                           </div>
+                          <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap">{s.student_code}</span>
                         </div>
                       </td>
 
@@ -1338,34 +1329,25 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                         </td>
 
                         {/* Student Name (Clickable to open profile logcall) */}
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
-                              className="w-7 h-7 rounded-full bg-blue-100 text-[#043264] font-bold text-xs flex items-center justify-center hover:scale-105 transition-transform"
-                            >
-                              {(a.student?.full_name || 'H').charAt(0)}
-                            </button>
-                            <div>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <button
-                                  type="button"
-                                  onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
-                                  className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left"
-                                >
-                                  {a.student?.full_name || 'Student'}
-                                </button>
-                                {(a.student?.nickname || studentObj?.nickname) && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                    {a.student?.nickname || studentObj?.nickname}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[11px] font-mono text-slate-500 font-semibold">
-                                {a.student?.student_code || '---'}
-                              </span>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => studentObj && setSelectedStudentForProfile(studentObj)}
+                                className="font-semibold text-slate-900 hover:text-[#026fd7] hover:underline text-left whitespace-nowrap cursor-pointer"
+                              >
+                                {a.student?.full_name || 'Student'}
+                              </button>
+                              {(a.student?.nickname || studentObj?.nickname) && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap shrink-0">
+                                  {a.student?.nickname || studentObj?.nickname}
+                                </span>
+                              )}
                             </div>
+                            <span className="text-[11px] font-mono text-slate-500 font-semibold whitespace-nowrap">
+                              {a.student?.student_code || '---'}
+                            </span>
                           </div>
                         </td>
 
@@ -1383,8 +1365,8 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({ onNavigateToIn
                         </td>
 
                         {/* 4 Skills Competencies Badges */}
-                        <td className="py-3 px-4">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <td className="py-3 px-4 min-w-[235px]">
+                          <div className="grid grid-cols-2 gap-1">
                             {renderSkillBadge('L', a.listening_level, a.listening_score)}
                             {renderSkillBadge('S', a.speaking_level, a.speaking_score)}
                             {renderSkillBadge('R', a.reading_level, a.reading_score)}

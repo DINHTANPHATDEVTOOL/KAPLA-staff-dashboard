@@ -23,10 +23,10 @@ import {
 } from 'lucide-react';
 import { Branch, ClassRoom, StaffDirectoryItem, StaffRole, ALL_STAFF_ROLES, ROLE_LABELS, Student, StudentAssessment } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { StudentService, AssessmentService, subscribeToTableChanges } from '../../lib/supabase';
+import { StudentService, AssessmentService, BranchService, subscribeToTableChanges } from '../../lib/supabase';
 
 export const BranchesClassesView: React.FC = () => {
-  const { currentBranch, profile, activeRole } = useAuth();
+  const { currentBranch, availableBranches, switchBranch, refreshProfile, profile, activeRole } = useAuth();
 
   const isSysAdmin = profile?.system_role === 'system_admin';
   const isCM = activeRole === 'CM';
@@ -39,9 +39,20 @@ export const BranchesClassesView: React.FC = () => {
   const [classes, setClasses] = useState<ClassRoom[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [assessments, setAssessments] = useState<StudentAssessment[]>([]);
+  const [branchesList, setBranchesList] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchStaff, setSearchStaff] = useState('');
   const [searchClass, setSearchClass] = useState('');
+
+  // Center / Campus Modal State (System Admin ONLY)
+  const [isAddingBranch, setIsAddingBranch] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+  const [branchCode, setBranchCode] = useState('');
+  const [branchName, setBranchName] = useState('');
+  const [branchAddress, setBranchAddress] = useState('');
+  const [branchPhone, setBranchPhone] = useState('');
+  const [branchStatus, setBranchStatus] = useState<'active' | 'inactive'>('active');
+  const [savingBranch, setSavingBranch] = useState(false);
 
   // Toast feedback
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -81,16 +92,18 @@ export const BranchesClassesView: React.FC = () => {
     setLoading(true);
     try {
       const branchId = currentBranch?.id;
-      const [staffData, classData, studentData, assessData] = await Promise.all([
+      const [staffData, classData, studentData, assessData, branchData] = await Promise.all([
         StudentService.getStaffList(branchId),
         StudentService.getClasses(branchId),
         StudentService.getStudents(branchId, profile?.id, isSysAdmin, true),
         AssessmentService.getAssessments(branchId),
+        isSysAdmin ? BranchService.getBranches().catch(() => availableBranches) : Promise.resolve(availableBranches),
       ]);
       setStaffList(staffData);
       setClasses(classData);
       setStudents(studentData);
       setAssessments(assessData);
+      setBranchesList(branchData);
     } catch (err) {
       console.error('Failed to load staff & classes:', err);
     } finally {
@@ -406,6 +419,70 @@ export const BranchesClassesView: React.FC = () => {
     return staffList.filter((s) => s.role === 'TA');
   }, [staffList]);
 
+  const handleOpenAddBranch = () => {
+    if (!isSysAdmin) return;
+    setEditingBranch(null);
+    setBranchCode('');
+    setBranchName('');
+    setBranchAddress('');
+    setBranchPhone('');
+    setBranchStatus('active');
+    setIsAddingBranch(true);
+  };
+
+  const handleOpenEditBranch = (branch: Branch) => {
+    if (!isSysAdmin) return;
+    setEditingBranch(branch);
+    setBranchCode(branch.code);
+    setBranchName(branch.name);
+    setBranchAddress(branch.address || '');
+    setBranchPhone(branch.phone || '');
+    setBranchStatus(branch.status || 'active');
+    setIsAddingBranch(true);
+  };
+
+  const handleSaveBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSysAdmin) {
+      showToast('Only System Administrators can manage centers.', 'error');
+      return;
+    }
+    if (!branchCode.trim() || !branchName.trim()) {
+      showToast('Center code and name are required.', 'error');
+      return;
+    }
+    setSavingBranch(true);
+    try {
+      if (editingBranch) {
+        await BranchService.updateBranch(editingBranch.id, {
+          code: branchCode,
+          name: branchName,
+          address: branchAddress,
+          phone: branchPhone,
+          status: branchStatus,
+        });
+        showToast(`Updated center "${branchName.trim()}".`, 'success');
+      } else {
+        await BranchService.createBranch({
+          code: branchCode,
+          name: branchName,
+          address: branchAddress,
+          phone: branchPhone,
+          status: branchStatus,
+        });
+        showToast(`Created new center "${branchName.trim()}" (${branchCode.trim().toUpperCase()}).`, 'success');
+      }
+      setIsAddingBranch(false);
+      setEditingBranch(null);
+      await refreshProfile();
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save center.', 'error');
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
   return (
     <div className="space-y-8 pb-12">
       {/* Toast Notification */}
@@ -427,17 +504,109 @@ export const BranchesClassesView: React.FC = () => {
       )}
 
       {/* -------------------------------------------------------------------- */}
-      {/* Section 1: KAPLA PH Staff Directory */}
+      {/* Section 0: KAPLA Campus / Center Directory (System Admin ONLY) */}
+      {/* -------------------------------------------------------------------- */}
+      {isSysAdmin && (
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[#026fd7]" />
+                KAPLA Centers &amp; Campuses
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  System Admin Only
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Add new KAPLA campuses or update center details. New centers are immediately available across staff onboarding and branch switching.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenAddBranch}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white bg-[#043264] hover:bg-[#012147] shadow-sm hover:shadow transition-all shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Center
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {branchesList.map((br) => {
+              const isCurrent = currentBranch?.id === br.id;
+              return (
+                <div
+                  key={br.id}
+                  className={`bg-white rounded-2xl border p-4 shadow-xs flex flex-col justify-between gap-3 transition-all ${
+                    isCurrent ? 'border-[#026fd7] ring-1 ring-blue-100' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-block font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                          {br.code}
+                        </span>
+                        <h4 className="text-sm font-bold text-slate-900 mt-1.5 truncate">{br.name}</h4>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                          br.status === 'active'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        {br.status === 'active' ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                    {br.address && (
+                      <p className="text-[11px] text-slate-500 line-clamp-2">{br.address}</p>
+                    )}
+                    {br.phone && (
+                      <p className="text-[11px] text-slate-500 font-mono">{br.phone}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    {isCurrent ? (
+                      <span className="text-[11px] font-semibold text-[#026fd7]">Currently Viewing</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => switchBranch(br.id)}
+                        className="text-[11px] font-semibold text-slate-600 hover:text-[#026fd7] cursor-pointer"
+                      >
+                        Switch to Center &rarr;
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditBranch(br)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white hover:text-[#026fd7] hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-all cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* -------------------------------------------------------------------- */}
+      {/* Section 1: Campus Staff Directory */}
       {/* -------------------------------------------------------------------- */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-4 h-4 text-[#026fd7]" />
-              KAPLA PH Staff Directory
+              {currentBranch?.name || 'KAPLA'} Staff Directory
             </h3>
             <p className="text-xs text-slate-500">
-              Teaching faculty, homeroom educators, and class assignments at KAPLA Pham Hung Campus.
+              Teaching faculty, homeroom educators, and class assignments at {currentBranch?.name || 'this campus'}.
             </p>
           </div>
 
@@ -1035,6 +1204,117 @@ export const BranchesClassesView: React.FC = () => {
                   className="px-5 py-2 text-xs font-semibold text-white bg-[#026fd7] hover:bg-[#025cb3] rounded-xl transition-all shadow-sm disabled:opacity-50"
                 >
                   {savingStaff ? 'Saving...' : editingStaff ? 'Save Changes' : 'Save Staff'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Center Modal (System Admin ONLY) */}
+      {isSysAdmin && isAddingBranch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95">
+            <div className="px-6 py-4 bg-[#043264] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-amber-300" />
+                <h3 className="font-display text-sm font-bold">
+                  {editingBranch ? 'Edit KAPLA Center' : 'Add New KAPLA Center'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddingBranch(false)}
+                className="p-1 text-white/70 hover:text-white rounded-lg hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveBranch} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Center Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={16}
+                    value={branchCode}
+                    onChange={(e) => setBranchCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. KAPLA-BT"
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={branchStatus}
+                    onChange={(e) => setBranchStatus(e.target.value as 'active' | 'inactive')}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-[#026fd7]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Center Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  placeholder="e.g. KAPLA Binh Tan Campus"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Address
+                </label>
+                <input
+                  type="text"
+                  value={branchAddress}
+                  onChange={(e) => setBranchAddress(e.target.value)}
+                  placeholder="Street address, District, City"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Hotline / Phone
+                </label>
+                <input
+                  type="text"
+                  value={branchPhone}
+                  onChange={(e) => setBranchPhone(e.target.value)}
+                  placeholder="e.g. 028 1234 5678"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-[#026fd7]"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddingBranch(false)}
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingBranch}
+                  className="px-5 py-2 text-xs font-semibold text-white bg-[#043264] hover:bg-[#012147] rounded-xl shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {savingBranch ? 'Saving...' : editingBranch ? 'Save Center' : 'Create Center'}
                 </button>
               </div>
             </form>

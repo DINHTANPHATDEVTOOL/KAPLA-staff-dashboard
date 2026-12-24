@@ -906,12 +906,12 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ onNavigate }) => {
                               const s = f.student || students.find((st) => st.id === f.student_id);
                               if (s) setSelectedStudentForProfile(s);
                             }}
-                            className="font-bold text-slate-800 hover:text-[#026fd7] hover:underline cursor-pointer"
+                            className="font-bold text-slate-800 hover:text-[#026fd7] hover:underline cursor-pointer whitespace-nowrap"
                           >
                             {f.student?.full_name || 'N/A'}
                           </button>
                           {f.student?.nickname && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
                               {f.student.nickname}
                             </span>
                           )}
